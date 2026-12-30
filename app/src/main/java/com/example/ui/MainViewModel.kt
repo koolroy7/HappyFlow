@@ -3,6 +3,7 @@ package com.example.ui
 import android.app.Application
 import android.app.PendingIntent
 import android.content.Intent
+import android.net.Uri
 import androidx.compose.runtime.Immutable
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -15,6 +16,7 @@ import com.example.backup.RestorePromptState
 import com.example.data.AppPreferences
 import com.example.data.CycleRepository
 import com.example.data.PreferencesStore
+import com.example.data.ProfilePhotoStore
 import com.example.data.db.MoonPhaseDatabase
 import com.example.domain.CycleConfig
 import com.example.domain.CycleDate
@@ -22,6 +24,7 @@ import com.example.domain.CyclePredictionEngine
 import com.example.domain.CyclePredictionResult
 import com.example.domain.DailyLog
 import com.example.domain.FlowLevel
+import com.example.domain.UserProfile
 import com.example.security.CryptoManager
 import com.example.ui.theme.AppThemeMode
 import kotlinx.coroutines.Dispatchers
@@ -34,7 +37,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-enum class MoonPhaseTab { TODAY, CALENDAR, INSIGHTS, PRIVACY }
+enum class MoonPhaseTab { TODAY, CALENDAR, INSIGHTS, PROFILE, PRIVACY }
 
 enum class PendingDriveAction { CONNECT_AND_CHECK, BACKUP_NOW, CHECK_RESTORE }
 
@@ -56,7 +59,8 @@ data class MainUiState(
     val restorePrompt: RestorePromptState? = null,
     val pendingConsentIntent: PendingIntent? = null,
     val showPassphraseDialog: Boolean = false,
-    val showGoogleSetupDialog: Boolean = false
+    val showGoogleSetupDialog: Boolean = false,
+    val showStartupGooglePrompt: Boolean = false
 )
 
 class MainViewModel(application: Application) : AndroidViewModel(application) {
@@ -81,9 +85,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _pendingConsentIntent = MutableStateFlow<PendingIntent?>(null)
     private val _showPassphraseDialog = MutableStateFlow(false)
     private val _showGoogleSetupDialog = MutableStateFlow(false)
+    private val _showStartupGooglePrompt = MutableStateFlow(false)
 
     private var pendingDriveAction: PendingDriveAction = PendingDriveAction.CONNECT_AND_CHECK
     private var autoCheckCompletedThisSession = false
+    private var startupPromptShownThisSession = false
     private var suppressAutoLockForAuth = false
 
     init {
@@ -117,6 +123,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             _isLocked,
             _pinError,
             _statusMessage,
+            _showStartupGooglePrompt,
             combine(
                 _isBackupBusy,
                 _restorePrompt,
@@ -126,8 +133,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             ) { busy, prompt, intent, showPass, showGoogleSetup ->
                 BackupSlice(busy, prompt, intent, showPass, showGoogleSetup)
             }
-        ) { locked, err, msg, backup ->
-            SecurityAndBackupSlice(locked, err, msg, backup)
+        ) { locked, err, msg, showStartupPrompt, backup ->
+            SecurityAndBackupSlice(locked, err, msg, showStartupPrompt, backup)
         }
     ) { prefs, logs, today, nav, sec ->
         val effectiveLocked = if (!prefs.isPinEnabled) {
@@ -158,7 +165,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             restorePrompt = sec.backup.restorePrompt,
             pendingConsentIntent = sec.backup.consentIntent,
             showPassphraseDialog = sec.backup.showPassphraseDialog,
-            showGoogleSetupDialog = sec.backup.showGoogleSetupDialog
+            showGoogleSetupDialog = sec.backup.showGoogleSetupDialog,
+            showStartupGooglePrompt = sec.showStartupGooglePrompt
         )
     }.stateIn(
         scope = viewModelScope,
@@ -274,6 +282,73 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _statusMessage.value = "Google sign-in cancelled"
     }
 
+    fun maybePromptGoogleLoginOnLaunch() {
+        if (startupPromptShownThisSession) return
+        val prefs = uiState.value.preferences
+        if (prefs.backupEnabled) return
+        startupPromptShownThisSession = true
+        _showStartupGooglePrompt.value = true
+    }
+
+    fun dismissStartupGooglePrompt() {
+        _showStartupGooglePrompt.value = false
+    }
+
+    fun acceptStartupGooglePrompt() {
+        _showStartupGooglePrompt.value = false
+        connectGoogleBackup()
+    }
+
+    fun saveProfile(profile: UserProfile) {
+        if (profile.name.trim().isEmpty()) {
+            _statusMessage.value = "Name is mandatory"
+            return
+        }
+        viewModelScope.launch {
+            prefsStore.updateProfile(profile)
+            _statusMessage.value = "Profile saved"
+            triggerOnChangeBackup()
+        }
+    }
+
+    fun saveCustomPhotoFromUri(uri: Uri) {
+        viewModelScope.launch {
+            runCatching {
+                val updatedAt = ProfilePhotoStore.saveCustomPhotoFromUri(getApplication(), uri)
+                prefsStore.setCustomPhotoUpdatedAt(updatedAt)
+            }.onSuccess {
+                _statusMessage.value = "Profile photo updated"
+            }.onFailure {
+                _statusMessage.value = "Could not load selected photo"
+            }
+        }
+    }
+
+    fun setUseGooglePhoto(enabled: Boolean) {
+        viewModelScope.launch {
+            prefsStore.setUseGooglePhoto(enabled)
+            if (enabled) {
+                val prefs = prefsStore.preferences.first()
+                if (prefs.profile.googlePhotoUrl.isNotBlank()) {
+                    val cached = ProfilePhotoStore.downloadGooglePhoto(getApplication(), prefs.profile.googlePhotoUrl) ?: 0L
+                    prefsStore.setGooglePhotoInfo(prefs.profile.googlePhotoUrl, cached)
+                }
+                _statusMessage.value = "Using Google profile picture"
+            } else {
+                _statusMessage.value = "Switched off Google profile picture"
+            }
+        }
+    }
+
+    fun removeProfilePhoto() {
+        viewModelScope.launch {
+            ProfilePhotoStore.deleteCustomPhoto(getApplication())
+            prefsStore.setCustomPhotoUpdatedAt(0L)
+            prefsStore.setUseGooglePhoto(false)
+            _statusMessage.value = "Profile photo removed"
+        }
+    }
+
     fun completeOnboarding(
         displayName: String,
         lastPeriodStart: CycleDate?,
@@ -281,23 +356,24 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         periodLength: Int,
         lutealLength: Int
     ) {
+        val cleanedName = displayName.trim()
+        if (cleanedName.isEmpty()) {
+            _statusMessage.value = "Please enter your name to continue"
+            return
+        }
         viewModelScope.launch {
             val config = CycleConfig(
                 defaultCycleLength = cycleLength.coerceIn(21, 45),
                 defaultPeriodLength = periodLength.coerceIn(2, 10),
                 lutealPhaseLength = lutealLength.coerceIn(10, 16)
             )
-            prefsStore.completeOnboarding(config, displayName)
+            prefsStore.completeOnboarding(config, cleanedName)
             if (lastPeriodStart != null) {
                 repository.savePeriodStart(lastPeriodStart, config.defaultPeriodLength)
                 triggerOnChangeBackup()
             }
             _showSetupScreen.value = false
-            _statusMessage.value = if (displayName.isNotBlank()) {
-                "Welcome to MoonPhase, ${displayName.trim()}"
-            } else {
-                "Welcome to MoonPhase"
-            }
+            _statusMessage.value = "Welcome to MoonPhase, $cleanedName"
         }
     }
 
@@ -548,6 +624,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     prefsStore.recordBackupStatus("Google Cloud OAuth setup required")
                     _showGoogleSetupDialog.value = true
                 }
+                is DriveAuthOutcome.Cancelled -> {
+                    _isBackupBusy.value = false
+                    _statusMessage.value = outcome.detail?.let { "Google sign-in cancelled ($it)" }
+                        ?: "Google sign-in cancelled"
+                }
                 is DriveAuthOutcome.Error -> {
                     _isBackupBusy.value = false
                     prefsStore.recordBackupStatus(outcome.message)
@@ -575,6 +656,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     prefsStore.recordBackupStatus("Google Cloud OAuth setup required")
                     _showGoogleSetupDialog.value = true
                 }
+                is DriveAuthOutcome.Cancelled -> {
+                    _isBackupBusy.value = false
+                    _statusMessage.value = outcome.detail?.let { "Google sign-in cancelled ($it)" }
+                        ?: "Google sign-in cancelled"
+                }
                 is DriveAuthOutcome.Error -> {
                     _isBackupBusy.value = false
                     _statusMessage.value = outcome.message
@@ -588,10 +674,20 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         accessToken: String,
         accountEmail: String?
     ) {
-        val resolvedEmail = accountEmail?.takeIf { it.isNotBlank() }
-            ?: driveClient.fetchAccountEmail(accessToken)
+        val userInfo = driveClient.fetchGoogleUserInfo(accessToken)
+        val resolvedEmail = accountEmail?.takeIf { it.isNotBlank() } ?: userInfo?.email
         val label = resolvedEmail ?: "Google Account"
         prefsStore.setGoogleBackupConnected(label, enabled = true)
+
+        val prefs = prefsStore.preferences.first()
+        if (prefs.displayName.isBlank() && !userInfo?.displayName.isNullOrBlank()) {
+            prefsStore.setDisplayName(userInfo!!.displayName!!)
+        }
+        val photoUrl = userInfo?.photoUrl
+        if (!photoUrl.isNullOrBlank()) {
+            val cachedAt = ProfilePhotoStore.downloadGooglePhoto(getApplication(), photoUrl) ?: 0L
+            prefsStore.setGooglePhotoInfo(photoUrl, cachedAt)
+        }
 
         when (action) {
             PendingDriveAction.CONNECT_AND_CHECK -> {
@@ -668,7 +764,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             val (encryptedJson, count) = repository.exportEncryptedBackup(
                 config = prefs.cycleConfig,
                 displayName = prefs.displayName,
-                passphrase = passphrase
+                passphrase = passphrase,
+                profile = prefs.profile
             )
             val remote = driveClient.uploadBackup(
                 accessToken = accessToken,
@@ -781,20 +878,20 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             crypto.decrypt(prefs.wrappedBackupPassphrase)
         } else null
         return if (!passphrase.isNullOrEmpty()) {
-            repository.exportEncryptedBackup(prefs.cycleConfig, prefs.displayName, passphrase).first to true
+            repository.exportEncryptedBackup(prefs.cycleConfig, prefs.displayName, passphrase, prefs.profile).first to true
         } else {
-            repository.exportJson(prefs.cycleConfig, prefs.displayName) to false
+            repository.exportJson(prefs.cycleConfig, prefs.displayName, prefs.profile) to false
         }
     }
 
     suspend fun buildExportJson(): String {
         val prefs = uiState.value.preferences
-        return repository.exportJson(prefs.cycleConfig, prefs.displayName)
+        return repository.exportJson(prefs.cycleConfig, prefs.displayName, prefs.profile)
     }
 
     suspend fun buildEncryptedExportJson(passphrase: String): String {
         val prefs = uiState.value.preferences
-        return repository.exportEncryptedBackup(prefs.cycleConfig, prefs.displayName, passphrase).first
+        return repository.exportEncryptedBackup(prefs.cycleConfig, prefs.displayName, passphrase, prefs.profile).first
     }
 
     fun importBackupJson(rawText: String, sourceLabel: String = "a local backup file") {
@@ -833,6 +930,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 frequency = BackupFrequency.MANUAL,
                 wifiOnly = true
             )
+            ProfilePhotoStore.clearAll(getApplication())
             repository.wipeAllDataAndDestroyKey()
             val today = CycleDate.today()
             _today.value = today
@@ -843,6 +941,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             _isLocked.value = false
             _pinError.value = null
             _restorePrompt.value = null
+            _showStartupGooglePrompt.value = false
             _selectedTab.value = MoonPhaseTab.TODAY
             _statusMessage.value = "All data cleared"
         }
@@ -868,6 +967,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val locked: Boolean?,
         val pinError: String?,
         val statusMessage: String?,
+        val showStartupGooglePrompt: Boolean,
         val backup: BackupSlice
     )
 }

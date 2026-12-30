@@ -24,10 +24,17 @@ import java.util.TimeZone
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
+data class GoogleUserInfo(
+    val email: String?,
+    val displayName: String?,
+    val photoUrl: String?
+)
+
 sealed interface DriveAuthOutcome {
     data class Authorized(val accessToken: String, val accountEmail: String?) : DriveAuthOutcome
     data class NeedsConsent(val pendingIntent: PendingIntent) : DriveAuthOutcome
     data class NeedsConsoleSetup(val rawMessage: String) : DriveAuthOutcome
+    data class Cancelled(val detail: String?) : DriveAuthOutcome
     data class Error(val message: String) : DriveAuthOutcome
 }
 
@@ -55,7 +62,15 @@ class GoogleDriveBackupClient(private val context: Context) {
         }
     }
 
+    /**
+     * Parses the Intent returned by Google Play Services' consent/resolution PendingIntent.
+     * Note: Play Services sometimes returns Activity.RESULT_CANCELED WITH an error Status
+     * payload inside [data]; always pass non-null [data] here before treating as cancelled.
+     */
     fun handleAuthorizationIntent(data: Intent?): DriveAuthOutcome {
+        if (data == null) {
+            return DriveAuthOutcome.Cancelled(null)
+        }
         return runCatching {
             val result = authClient.getAuthorizationResultFromIntent(data)
             mapAuthResult(result)
@@ -66,10 +81,17 @@ class GoogleDriveBackupClient(private val context: Context) {
 
     private fun classifyAuthError(error: Throwable): DriveAuthOutcome {
         val raw = error.localizedMessage.orEmpty()
+        val isCancelled = raw.contains("RESULT_CANCELED", ignoreCase = true) ||
+            raw.contains("16:", ignoreCase = true) ||
+            raw.contains("12501:", ignoreCase = true)
+        if (isCancelled) {
+            return DriveAuthOutcome.Cancelled(raw.takeIf { it.isNotBlank() })
+        }
         val isUnregistered = raw.contains("UNREGISTERED_ON_API_CONSOLE", ignoreCase = true) ||
             raw.contains("DEVELOPER_ERROR", ignoreCase = true) ||
             raw.contains("status=10", ignoreCase = true) ||
-            raw.contains("10:", ignoreCase = true)
+            raw.contains("10:", ignoreCase = true) ||
+            raw.contains("12500:", ignoreCase = true)
         return if (isUnregistered) {
             DriveAuthOutcome.NeedsConsoleSetup(raw)
         } else {
@@ -96,18 +118,22 @@ class GoogleDriveBackupClient(private val context: Context) {
     }
 
     /**
-     * Fetches the signed-in Google account email via Drive v3 about endpoint because
-     * Identity.getAuthorizationClient() does not always populate toGoogleSignInAccount().
+     * Fetches the signed-in Google account email, display name, and profile photo URL
+     * via Drive v3 about endpoint — requires no extra OAuth scopes beyond drive.appdata.
      */
-    suspend fun fetchAccountEmail(accessToken: String): String? = withContext(Dispatchers.IO) {
+    suspend fun fetchGoogleUserInfo(accessToken: String): GoogleUserInfo? = withContext(Dispatchers.IO) {
         runCatching {
-            val endpoint = "$DRIVE_API_BASE/about?fields=user(emailAddress,displayName)"
+            val endpoint = "$DRIVE_API_BASE/about?fields=user(emailAddress,displayName,photoLink)"
             val conn = openAuthorizedConnection(endpoint, "GET", accessToken)
             try {
                 if (conn.responseCode !in 200..299) return@withContext null
                 val body = conn.inputStream.bufferedReader(StandardCharsets.UTF_8).readText()
-                JSONObject(body).optJSONObject("user")?.optString("emailAddress")
-                    ?.takeIf { it.isNotBlank() }
+                val user = JSONObject(body).optJSONObject("user") ?: return@withContext null
+                GoogleUserInfo(
+                    email = user.optString("emailAddress").takeIf { it.isNotBlank() },
+                    displayName = user.optString("displayName").takeIf { it.isNotBlank() },
+                    photoUrl = user.optString("photoLink").takeIf { it.isNotBlank() }
+                )
             } finally {
                 conn.disconnect()
             }

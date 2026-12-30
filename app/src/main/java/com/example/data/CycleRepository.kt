@@ -3,12 +3,14 @@ package com.example.data
 import com.example.backup.BackupCrypto
 import com.example.data.db.DailyLogDao
 import com.example.data.db.DailyLogEntity
+import com.example.domain.BloodGroup
 import com.example.domain.CycleConfig
 import com.example.domain.CycleDate
 import com.example.domain.DailyLog
 import com.example.domain.FlowLevel
 import com.example.domain.MoodTag
 import com.example.domain.SymptomTag
+import com.example.domain.UserProfile
 import com.example.security.CryptoManager
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -87,15 +89,33 @@ class CycleRepository(
             saveLog(nextLog)
         }
 
-    suspend fun exportJson(config: CycleConfig, displayName: String = ""): String = withContext(Dispatchers.Default) {
+    suspend fun exportJson(
+        config: CycleConfig,
+        displayName: String = "",
+        profile: UserProfile? = null
+    ): String = withContext(Dispatchers.Default) {
         val entities = dao.getAllOnce()
         val logs = entities.mapNotNull { decryptEntity(it) }
+        val resolvedName = profile?.name?.takeIf { it.isNotBlank() } ?: displayName
         val root = JSONObject().apply {
             put("app", "MoonPhase")
-            put("schemaVersion", 2)
+            put("schemaVersion", 3)
             put("exportedAtMillis", System.currentTimeMillis())
-            if (displayName.isNotBlank()) {
-                put("displayName", displayName.trim().take(32))
+            if (resolvedName.isNotBlank()) {
+                put("displayName", resolvedName.trim().take(48))
+            }
+            if (profile != null) {
+                put("profile", JSONObject().apply {
+                    put("name", resolvedName.trim().take(48))
+                    if (profile.ageYears != null) put("ageYears", profile.ageYears)
+                    if (profile.dateOfBirthIso.isNotBlank()) put("dateOfBirthIso", profile.dateOfBirthIso)
+                    if (profile.heightCm != null) put("heightCm", profile.heightCm.toDouble())
+                    if (profile.weightKg != null) put("weightKg", profile.weightKg.toDouble())
+                    put("bloodGroup", profile.bloodGroup.name)
+                    put("dailyWaterGoal", profile.dailyWaterGoal)
+                    put("medicalNotes", profile.medicalNotes)
+                    put("useGooglePhoto", profile.useGooglePhoto)
+                })
             }
             put("cycleConfig", JSONObject().apply {
                 put("defaultCycleLength", config.defaultCycleLength)
@@ -126,10 +146,11 @@ class CycleRepository(
     suspend fun exportEncryptedBackup(
         config: CycleConfig,
         displayName: String,
-        passphrase: String
+        passphrase: String,
+        profile: UserProfile? = null
     ): Pair<String, Int> = withContext(Dispatchers.Default) {
         val count = dao.getAllOnce().size
-        val plaintext = exportJson(config, displayName)
+        val plaintext = exportJson(config, displayName, profile)
         val encrypted = BackupCrypto.encryptBackup(
             plaintextJson = plaintext,
             passphrase = passphrase,
@@ -142,9 +163,36 @@ class CycleRepository(
         val root = JSONObject(jsonString)
         val logsArray = root.optJSONArray("logs")
             ?: throw IllegalArgumentException("Unrecognized MoonPhase backup format")
-        val restoredName = root.optString("displayName", "").trim()
-        if (restoredName.isNotBlank()) {
-            prefs.setDisplayName(restoredName)
+        val profileObj = root.optJSONObject("profile")
+        if (profileObj != null) {
+            val profileName = profileObj.optString("name", root.optString("displayName", "")).trim()
+            val age = if (profileObj.has("ageYears") && !profileObj.isNull("ageYears")) {
+                profileObj.optInt("ageYears").takeIf { it in 10..120 }
+            } else null
+            val heightCm = if (profileObj.has("heightCm") && !profileObj.isNull("heightCm")) {
+                profileObj.optDouble("heightCm").toFloat().takeIf { it in 80f..250f }
+            } else null
+            val weightKg = if (profileObj.has("weightKg") && !profileObj.isNull("weightKg")) {
+                profileObj.optDouble("weightKg").toFloat().takeIf { it in 20f..300f }
+            } else null
+            prefs.updateProfile(
+                UserProfile(
+                    name = profileName,
+                    ageYears = age,
+                    dateOfBirthIso = profileObj.optString("dateOfBirthIso", ""),
+                    heightCm = heightCm,
+                    weightKg = weightKg,
+                    bloodGroup = BloodGroup.fromName(profileObj.optString("bloodGroup")),
+                    dailyWaterGoal = profileObj.optInt("dailyWaterGoal", 8).coerceIn(4, 16),
+                    medicalNotes = profileObj.optString("medicalNotes", "").take(500),
+                    useGooglePhoto = profileObj.optBoolean("useGooglePhoto", false)
+                )
+            )
+        } else {
+            val restoredName = root.optString("displayName", "").trim()
+            if (restoredName.isNotBlank()) {
+                prefs.setDisplayName(restoredName)
+            }
         }
         val configObj = root.optJSONObject("cycleConfig")
         if (configObj != null) {

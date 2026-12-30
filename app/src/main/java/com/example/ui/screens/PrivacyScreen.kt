@@ -699,14 +699,22 @@ fun PrivacyScreen(
     }
     if (showNameDialog) {
         var nameInput by remember { mutableStateOf(preferences.displayName) }
+        var nameError by remember { mutableStateOf<String?>(null) }
         AlertDialog(
             onDismissRequest = { showNameDialog = false },
-            title = { Text("Greeting Name") },
+            title = { Text("Full Name") },
             text = {
                 OutlinedTextField(
                     value = nameInput,
-                    onValueChange = { if (it.length <= 32) nameInput = it },
-                    label = { Text("First name or nickname") },
+                    onValueChange = {
+                        if (it.length <= 48) {
+                            nameInput = it
+                            nameError = null
+                        }
+                    },
+                    label = { Text("Full Name *") },
+                    supportingText = nameError?.let { err -> { Text(err) } },
+                    isError = nameError != null,
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -714,8 +722,13 @@ fun PrivacyScreen(
             confirmButton = {
                 Button(
                     onClick = {
-                        onSetDisplayName(nameInput)
-                        showNameDialog = false
+                        val trimmed = nameInput.trim()
+                        if (trimmed.isEmpty()) {
+                            nameError = "Name is mandatory."
+                        } else {
+                            onSetDisplayName(trimmed)
+                            showNameDialog = false
+                        }
                     }
                 ) { Text("Save") }
             },

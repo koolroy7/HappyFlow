@@ -42,16 +42,25 @@ class EncryptedBackupWorker(
                     val (encryptedJson, count) = repo.exportEncryptedBackup(
                         config = prefs.cycleConfig,
                         displayName = prefs.displayName,
-                        passphrase = passphrase
+                        passphrase = passphrase,
+                        profile = prefs.profile
                     )
                     val remote = driveClient.uploadBackup(
                         accessToken = auth.accessToken,
                         encryptedEnvelopeJson = encryptedJson,
                         existingFileId = prefs.driveBackupFileId.takeIf { it.isNotBlank() }
                     )
-                    val email = auth.accountEmail ?: driveClient.fetchAccountEmail(auth.accessToken)
+                    val userInfo = driveClient.fetchGoogleUserInfo(auth.accessToken)
+                    val email = auth.accountEmail ?: userInfo?.email
                     if (!email.isNullOrBlank() && email != prefs.googleAccountEmail) {
                         prefsStore.setGoogleBackupConnected(email, enabled = true)
+                    }
+                    if (!userInfo?.photoUrl.isNullOrBlank() && userInfo?.photoUrl != prefs.profile.googlePhotoUrl) {
+                        val cachedAt = com.example.data.ProfilePhotoStore.downloadGooglePhoto(
+                            applicationContext,
+                            userInfo!!.photoUrl!!
+                        ) ?: 0L
+                        prefsStore.setGooglePhotoInfo(userInfo.photoUrl!!, cachedAt)
                     }
                     prefsStore.recordBackupSuccess(
                         fileId = remote.fileId,
@@ -74,6 +83,11 @@ class EncryptedBackupWorker(
 
             is DriveAuthOutcome.NeedsConsoleSetup -> {
                 prefsStore.recordBackupStatus("Google Cloud OAuth setup required — tap Connect in Privacy")
+                Result.failure()
+            }
+
+            is DriveAuthOutcome.Cancelled -> {
+                prefsStore.recordBackupStatus("Google sign-in needed — open Privacy to reconnect")
                 Result.failure()
             }
 

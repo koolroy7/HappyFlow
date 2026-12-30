@@ -26,4 +26,6 @@
 
 # Google Play Services Auth / Identity
 -keep class com.google.android.gms.auth.** { *; }
+-keep class com.google.android.gms.common.api.Status { *; }
+-keep class com.google.android.gms.common.api.ApiException { *; }
 -dontwarn com.google.android.gms.**

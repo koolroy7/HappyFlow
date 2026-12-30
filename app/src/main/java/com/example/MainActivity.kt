@@ -9,6 +9,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.IntentSenderRequest
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.compose.animation.Crossfade
@@ -25,10 +26,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AutoGraph
 import androidx.compose.material.icons.outlined.CalendarMonth
+import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.Pets
 import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material.icons.rounded.AutoGraph
 import androidx.compose.material.icons.rounded.CalendarMonth
+import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Pets
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material3.CircularProgressIndicator
@@ -68,12 +71,15 @@ import com.example.ui.MoonPhaseTab
 import com.example.ui.components.BackupPassphraseDialog
 import com.example.ui.components.GoogleBackupSetupDialog
 import com.example.ui.components.LogEditorSheet
+import com.example.ui.components.MandatoryNameDialog
 import com.example.ui.components.RestoreBackupPromptDialog
+import com.example.ui.components.StartupGoogleLoginPromptDialog
 import com.example.ui.screens.CalendarScreen
 import com.example.ui.screens.InsightsScreen
 import com.example.ui.screens.LockScreen
 import com.example.ui.screens.OnboardingScreen
 import com.example.ui.screens.PrivacyScreen
+import com.example.ui.screens.ProfileScreen
 import com.example.ui.screens.TodayScreen
 import com.example.ui.screens.WelcomeScreen
 import com.example.ui.theme.MoonPhaseTheme
@@ -182,14 +188,27 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
-            // Google Drive OAuth consent launcher
+            // Zero-permission Photo Picker for custom profile avatar
+            val photoPickerLauncher = rememberLauncherForActivityResult(
+                contract = ActivityResultContracts.PickVisualMedia()
+            ) { uri ->
+                if (uri != null) {
+                    viewModel.saveCustomPhotoFromUri(uri)
+                }
+            }
+
+            // Google Drive OAuth consent launcher.
+            // IMPORTANT: Play Services can return RESULT_CANCELED WITH an error Status inside result.data
+            // (e.g., UNREGISTERED_ON_API_CONSOLE / DEVELOPER_ERROR). Only treat as cancelled when data is null.
             val googleConsentLauncher = rememberLauncherForActivityResult(
                 contract = ActivityResultContracts.StartIntentSenderForResult()
             ) { result ->
-                if (result.resultCode == Activity.RESULT_CANCELED) {
+                if (result.data != null) {
+                    viewModel.handleGoogleConsentResult(result.data)
+                } else if (result.resultCode == Activity.RESULT_CANCELED) {
                     viewModel.onGoogleConsentCancelled()
                 } else {
-                    viewModel.handleGoogleConsentResult(result.data)
+                    viewModel.handleGoogleConsentResult(null)
                 }
             }
 
@@ -200,10 +219,15 @@ class MainActivity : ComponentActivity() {
                 googleConsentLauncher.launch(IntentSenderRequest.Builder(pending).build())
             }
 
-            // Silently check for a newer backup on connected Google Account when unlocked
+            // On launch: if connected, silently check for newer remote backup;
+            // if NOT connected yet, prompt the user to sign in with Google.
             LaunchedEffect(state.isReady, state.isLocked, state.preferences.backupEnabled) {
-                if (state.isReady && !state.isLocked && state.preferences.backupEnabled) {
-                    viewModel.checkForRemoteBackupOnStartup()
+                if (state.isReady && !state.isLocked) {
+                    if (state.preferences.backupEnabled) {
+                        viewModel.checkForRemoteBackupOnStartup()
+                    } else {
+                        viewModel.maybePromptGoogleLoginOnLaunch()
+                    }
                 }
             }
 
@@ -280,6 +304,13 @@ class MainActivity : ComponentActivity() {
                                     selectedIcon = Icons.Rounded.AutoGraph,
                                     unselectedIcon = Icons.Outlined.AutoGraph,
                                     tag = "nav_tab_insights"
+                                ),
+                                NavItem(
+                                    tab = MoonPhaseTab.PROFILE,
+                                    labelRes = R.string.nav_profile,
+                                    selectedIcon = Icons.Rounded.Person,
+                                    unselectedIcon = Icons.Outlined.Person,
+                                    tag = "nav_tab_profile"
                                 ),
                                 NavItem(
                                     tab = MoonPhaseTab.PRIVACY,
@@ -406,6 +437,23 @@ class MainActivity : ComponentActivity() {
                                                 prediction = state.prediction
                                             )
 
+                                            MoonPhaseTab.PROFILE -> ProfileScreen(
+                                                profile = state.preferences.profile,
+                                                googleAccountEmail = state.preferences.googleAccountEmail,
+                                                isGoogleConnected = state.preferences.backupEnabled,
+                                                prediction = state.prediction,
+                                                onSaveProfile = viewModel::saveProfile,
+                                                onPickCustomPhoto = {
+                                                    photoPickerLauncher.launch(
+                                                        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                                                    )
+                                                },
+                                                onSetUseGooglePhoto = viewModel::setUseGooglePhoto,
+                                                onRemovePhoto = viewModel::removeProfilePhoto,
+                                                onConnectGoogleAccount = viewModel::connectGoogleBackup,
+                                                onQuickAddWater = { viewModel.incrementWater(state.prediction.today) }
+                                            )
+
                                             MoonPhaseTab.PRIVACY -> PrivacyScreen(
                                                 preferences = state.preferences,
                                                 totalSavedDays = state.totalSavedDays,
@@ -453,6 +501,31 @@ class MainActivity : ComponentActivity() {
                             )
                         }
                     }
+                }
+
+                // Mandatory Name gate for upgraded users who completed onboarding before name was required
+                val needsMandatoryName = state.isReady &&
+                    !state.isLocked &&
+                    state.preferences.onboardingCompleted &&
+                    state.preferences.displayName.isBlank()
+
+                if (needsMandatoryName) {
+                    MandatoryNameDialog(
+                        onSaveName = viewModel::setDisplayName
+                    )
+                }
+
+                // Prompt unconnected users to sign in with Google on install/launch
+                if (state.showStartupGooglePrompt &&
+                    !needsMandatoryName &&
+                    state.restorePrompt == null &&
+                    !state.showGoogleSetupDialog &&
+                    !state.showPassphraseDialog
+                ) {
+                    StartupGoogleLoginPromptDialog(
+                        onConnectGoogle = viewModel::acceptStartupGooglePrompt,
+                        onDismiss = viewModel::dismissStartupGooglePrompt
+                    )
                 }
 
                 // Shared across Welcome, Onboarding, and main app so restores always prompt explicitly

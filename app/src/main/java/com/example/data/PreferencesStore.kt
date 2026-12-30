@@ -5,12 +5,15 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.example.backup.BackupFrequency
+import com.example.domain.BloodGroup
 import com.example.domain.CycleConfig
+import com.example.domain.UserProfile
 import com.example.ui.theme.AppThemeMode
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -22,6 +25,7 @@ private val Context.moonPhasePrefs: DataStore<Preferences> by preferencesDataSto
 data class AppPreferences(
     val onboardingCompleted: Boolean = false,
     val displayName: String = "",
+    val profile: UserProfile = UserProfile(),
     val cycleConfig: CycleConfig = CycleConfig(),
     val themeMode: AppThemeMode = AppThemeMode.SYSTEM,
     val discreetHeader: Boolean = false,
@@ -50,9 +54,28 @@ class PreferencesStore(private val context: Context) {
     val preferences: Flow<AppPreferences> = context.moonPhasePrefs.data.map { prefs ->
         val themeStr = prefs[KEY_THEME_MODE] ?: AppThemeMode.SYSTEM.name
         val theme = AppThemeMode.entries.firstOrNull { it.name == themeStr } ?: AppThemeMode.SYSTEM
+        val name = (prefs[KEY_DISPLAY_NAME] ?: "").trim()
+        val age = prefs[KEY_PROFILE_AGE]?.takeIf { it in 10..120 }
+        val heightCm = prefs[KEY_PROFILE_HEIGHT_CM]?.takeIf { it in 80f..250f }
+        val weightKg = prefs[KEY_PROFILE_WEIGHT_KG]?.takeIf { it in 20f..300f }
+        val profile = UserProfile(
+            name = name,
+            ageYears = age,
+            dateOfBirthIso = prefs[KEY_PROFILE_DOB] ?: "",
+            heightCm = heightCm,
+            weightKg = weightKg,
+            bloodGroup = BloodGroup.fromName(prefs[KEY_PROFILE_BLOOD_GROUP]),
+            dailyWaterGoal = (prefs[KEY_PROFILE_WATER_GOAL] ?: 8).coerceIn(4, 16),
+            medicalNotes = prefs[KEY_PROFILE_MEDICAL_NOTES] ?: "",
+            useGooglePhoto = prefs[KEY_PROFILE_USE_GOOGLE_PHOTO] ?: false,
+            googlePhotoUrl = prefs[KEY_PROFILE_GOOGLE_PHOTO_URL] ?: "",
+            customPhotoUpdatedAt = prefs[KEY_PROFILE_CUSTOM_PHOTO_AT] ?: 0L,
+            googlePhotoUpdatedAt = prefs[KEY_PROFILE_GOOGLE_PHOTO_AT] ?: 0L
+        )
         AppPreferences(
             onboardingCompleted = prefs[KEY_ONBOARDING_DONE] ?: false,
-            displayName = prefs[KEY_DISPLAY_NAME] ?: "",
+            displayName = name,
+            profile = profile,
             cycleConfig = CycleConfig(
                 defaultCycleLength = (prefs[KEY_DEFAULT_CYCLE] ?: 28).coerceIn(21, 45),
                 defaultPeriodLength = (prefs[KEY_DEFAULT_PERIOD] ?: 5).coerceIn(2, 10),
@@ -77,10 +100,10 @@ class PreferencesStore(private val context: Context) {
         )
     }
 
-    suspend fun completeOnboarding(cycleConfig: CycleConfig, displayName: String = "") {
+    suspend fun completeOnboarding(cycleConfig: CycleConfig, displayName: String) {
         context.moonPhasePrefs.edit {
             it[KEY_ONBOARDING_DONE] = true
-            it[KEY_DISPLAY_NAME] = displayName.trim().take(32)
+            it[KEY_DISPLAY_NAME] = displayName.trim().take(48)
             it[KEY_DEFAULT_CYCLE] = cycleConfig.defaultCycleLength.coerceIn(21, 45)
             it[KEY_DEFAULT_PERIOD] = cycleConfig.defaultPeriodLength.coerceIn(2, 10)
             it[KEY_LUTEAL_PHASE] = cycleConfig.lutealPhaseLength.coerceIn(10, 16)
@@ -88,7 +111,63 @@ class PreferencesStore(private val context: Context) {
     }
 
     suspend fun setDisplayName(name: String) {
-        context.moonPhasePrefs.edit { it[KEY_DISPLAY_NAME] = name.trim().take(32) }
+        val cleaned = name.trim().take(48)
+        if (cleaned.isNotBlank()) {
+            context.moonPhasePrefs.edit { it[KEY_DISPLAY_NAME] = cleaned }
+        }
+    }
+
+    suspend fun updateProfile(profile: UserProfile) {
+        context.moonPhasePrefs.edit {
+            val cleanedName = profile.name.trim().take(48)
+            if (cleanedName.isNotBlank()) {
+                it[KEY_DISPLAY_NAME] = cleanedName
+            }
+            if (profile.ageYears != null && profile.ageYears in 10..120) {
+                it[KEY_PROFILE_AGE] = profile.ageYears
+            } else {
+                it.remove(KEY_PROFILE_AGE)
+            }
+            if (profile.dateOfBirthIso.isNotBlank()) {
+                it[KEY_PROFILE_DOB] = profile.dateOfBirthIso.trim()
+            } else {
+                it.remove(KEY_PROFILE_DOB)
+            }
+            if (profile.heightCm != null && profile.heightCm in 80f..250f) {
+                it[KEY_PROFILE_HEIGHT_CM] = profile.heightCm
+            } else {
+                it.remove(KEY_PROFILE_HEIGHT_CM)
+            }
+            if (profile.weightKg != null && profile.weightKg in 20f..300f) {
+                it[KEY_PROFILE_WEIGHT_KG] = profile.weightKg
+            } else {
+                it.remove(KEY_PROFILE_WEIGHT_KG)
+            }
+            it[KEY_PROFILE_BLOOD_GROUP] = profile.bloodGroup.name
+            it[KEY_PROFILE_WATER_GOAL] = profile.dailyWaterGoal.coerceIn(4, 16)
+            it[KEY_PROFILE_MEDICAL_NOTES] = profile.medicalNotes.trim().take(500)
+            it[KEY_PROFILE_USE_GOOGLE_PHOTO] = profile.useGooglePhoto
+        }
+    }
+
+    suspend fun setUseGooglePhoto(enabled: Boolean) {
+        context.moonPhasePrefs.edit { it[KEY_PROFILE_USE_GOOGLE_PHOTO] = enabled }
+    }
+
+    suspend fun setCustomPhotoUpdatedAt(timestampMillis: Long) {
+        context.moonPhasePrefs.edit {
+            it[KEY_PROFILE_CUSTOM_PHOTO_AT] = timestampMillis
+            if (timestampMillis > 0L) {
+                it[KEY_PROFILE_USE_GOOGLE_PHOTO] = false
+            }
+        }
+    }
+
+    suspend fun setGooglePhotoInfo(url: String, cachedAtMillis: Long) {
+        context.moonPhasePrefs.edit {
+            if (url.isNotBlank()) it[KEY_PROFILE_GOOGLE_PHOTO_URL] = url
+            if (cachedAtMillis > 0L) it[KEY_PROFILE_GOOGLE_PHOTO_AT] = cachedAtMillis
+        }
     }
 
     suspend fun updateCycleConfig(config: CycleConfig) {
@@ -142,6 +221,9 @@ class PreferencesStore(private val context: Context) {
             it.remove(KEY_GOOGLE_ACCOUNT_EMAIL)
             it.remove(KEY_DRIVE_FILE_ID)
             it.remove(KEY_BACKUP_PASSPHRASE_CIPHER)
+            it.remove(KEY_PROFILE_GOOGLE_PHOTO_URL)
+            it.remove(KEY_PROFILE_GOOGLE_PHOTO_AT)
+            it[KEY_PROFILE_USE_GOOGLE_PHOTO] = false
             it[KEY_LAST_BACKUP_STATUS] = "Disconnected"
         }
     }
@@ -182,6 +264,17 @@ class PreferencesStore(private val context: Context) {
     companion object {
         private val KEY_ONBOARDING_DONE = booleanPreferencesKey("onboarding_done")
         private val KEY_DISPLAY_NAME = stringPreferencesKey("display_name")
+        private val KEY_PROFILE_AGE = intPreferencesKey("profile_age_years")
+        private val KEY_PROFILE_DOB = stringPreferencesKey("profile_dob_iso")
+        private val KEY_PROFILE_HEIGHT_CM = floatPreferencesKey("profile_height_cm")
+        private val KEY_PROFILE_WEIGHT_KG = floatPreferencesKey("profile_weight_kg")
+        private val KEY_PROFILE_BLOOD_GROUP = stringPreferencesKey("profile_blood_group")
+        private val KEY_PROFILE_WATER_GOAL = intPreferencesKey("profile_water_goal")
+        private val KEY_PROFILE_MEDICAL_NOTES = stringPreferencesKey("profile_medical_notes")
+        private val KEY_PROFILE_USE_GOOGLE_PHOTO = booleanPreferencesKey("profile_use_google_photo")
+        private val KEY_PROFILE_GOOGLE_PHOTO_URL = stringPreferencesKey("profile_google_photo_url")
+        private val KEY_PROFILE_CUSTOM_PHOTO_AT = longPreferencesKey("profile_custom_photo_at")
+        private val KEY_PROFILE_GOOGLE_PHOTO_AT = longPreferencesKey("profile_google_photo_at")
         private val KEY_DEFAULT_CYCLE = intPreferencesKey("default_cycle_length")
         private val KEY_DEFAULT_PERIOD = intPreferencesKey("default_period_length")
         private val KEY_LUTEAL_PHASE = intPreferencesKey("luteal_phase_length")

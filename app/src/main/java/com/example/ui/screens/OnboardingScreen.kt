@@ -78,6 +78,7 @@ fun OnboardingScreen(
     val verified = LocalPhaseColors.current.verified
     val today = remember { CycleDate.today() }
     var displayName by remember { mutableStateOf(initialName) }
+    var nameError by remember { mutableStateOf<String?>(null) }
     var lastPeriodStart by remember { mutableStateOf<CycleDate?>(today.minusDays(12)) }
     var cycleLength by remember { mutableIntStateOf(28) }
     var periodLength by remember { mutableIntStateOf(5) }
@@ -181,9 +182,16 @@ fun OnboardingScreen(
                         )
                         OutlinedTextField(
                             value = displayName,
-                            onValueChange = { if (it.length <= 32) displayName = it },
+                            onValueChange = {
+                                if (it.length <= 48) {
+                                    displayName = it
+                                    nameError = null
+                                }
+                            },
                             leadingIcon = { Icon(Icons.Rounded.Person, contentDescription = null) },
-                            label = { Text("First name or nickname (optional)") },
+                            label = { Text("Full Name *") },
+                            supportingText = nameError?.let { err -> { Text(err) } },
+                            isError = nameError != null,
                             singleLine = true,
                             shape = RoundedCornerShape(16.dp),
                             modifier = Modifier.fillMaxWidth()
@@ -369,7 +377,13 @@ fun OnboardingScreen(
                 }
 
                 Button(
-                    onClick = { onComplete(displayName, lastPeriodStart, cycleLength, periodLength, lutealLength) },
+                    onClick = {
+                        if (displayName.trim().isEmpty()) {
+                            nameError = "Please enter your name to continue."
+                        } else {
+                            onComplete(displayName.trim(), lastPeriodStart, cycleLength, periodLength, lutealLength)
+                        }
+                    },
                     shape = RoundedCornerShape(50),
                     colors = ButtonDefaults.buttonColors(containerColor = cs.primary),
                     modifier = Modifier
@@ -386,7 +400,13 @@ fun OnboardingScreen(
                 }
 
                 TextButton(
-                    onClick = { onComplete(displayName, null, cycleLength, periodLength, lutealLength) },
+                    onClick = {
+                        if (displayName.trim().isEmpty()) {
+                            nameError = "Please enter your name to continue."
+                        } else {
+                            onComplete(displayName.trim(), null, cycleLength, periodLength, lutealLength)
+                        }
+                    },
                     modifier = Modifier
                         .align(Alignment.CenterHorizontally)
                         .testTag("onboarding_skip_button")

@@ -35,14 +35,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
+import android.content.ClipData
+import android.content.ClipboardManager
 import com.example.backup.AppSignatureHelper
 import com.example.backup.BackupCrypto
 import com.example.backup.GoogleDriveBackupClient
@@ -225,10 +225,15 @@ fun GoogleBackupSetupDialog(
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
-    val clipboard = LocalClipboardManager.current
     val packageName = context.packageName
     val sha1 = remember(context) { AppSignatureHelper.getSha1Fingerprint(context) }
     var copiedLabel by remember { mutableStateOf<String?>(null) }
+
+    fun copyText(label: String, value: String) {
+        val cm = context.getSystemService(ClipboardManager::class.java)
+        cm?.setPrimaryClip(ClipData.newPlainText(label, value))
+        copiedLabel = "$label copied"
+    }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -259,26 +264,17 @@ fun GoogleBackupSetupDialog(
                 CopyableValueRow(
                     label = "Package name",
                     value = packageName,
-                    onCopy = {
-                        clipboard.setText(AnnotatedString(packageName))
-                        copiedLabel = "Package name copied"
-                    }
+                    onCopy = { copyText("Package name", packageName) }
                 )
                 CopyableValueRow(
                     label = "SHA-1 fingerprint",
                     value = sha1,
-                    onCopy = {
-                        clipboard.setText(AnnotatedString(sha1))
-                        copiedLabel = "SHA-1 fingerprint copied"
-                    }
+                    onCopy = { copyText("SHA-1 fingerprint", sha1) }
                 )
                 CopyableValueRow(
                     label = "OAuth scope",
                     value = GoogleDriveBackupClient.DRIVE_APPDATA_SCOPE,
-                    onCopy = {
-                        clipboard.setText(AnnotatedString(GoogleDriveBackupClient.DRIVE_APPDATA_SCOPE))
-                        copiedLabel = "OAuth scope copied"
-                    }
+                    onCopy = { copyText("OAuth scope", GoogleDriveBackupClient.DRIVE_APPDATA_SCOPE) }
                 )
 
                 if (copiedLabel != null) {
@@ -298,6 +294,89 @@ fun GoogleBackupSetupDialog(
         dismissButton = {
             TextButton(onClick = onUseLocalEncryptedBackup) {
                 Text("Use Local Backup")
+            }
+        }
+    )
+}
+
+@Composable
+fun StartupGoogleLoginPromptDialog(
+    onConnectGoogle: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        icon = { Icon(Icons.Rounded.Restore, contentDescription = null) },
+        title = { Text("Sign in with Google?") },
+        text = {
+            Text(
+                text = "Connect your Google account to automatically keep an encrypted backup of your cycle logs, profile, and optionally sync your Google profile picture. If a backup already exists, MoonPhase will ask before restoring.",
+                style = MaterialTheme.typography.bodyMedium
+            )
+        },
+        confirmButton = {
+            Button(onClick = onConnectGoogle) {
+                Text("Sign in with Google")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Not Now")
+            }
+        }
+    )
+}
+
+@Composable
+fun MandatoryNameDialog(
+    onSaveName: (String) -> Unit
+) {
+    var name by remember { mutableStateOf("") }
+    var error by remember { mutableStateOf<String?>(null) }
+
+    AlertDialog(
+        onDismissRequest = { /* Mandatory — cannot dismiss without entering a name */ },
+        title = { Text("What's your name?") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    text = "Please enter your name to personalize your MoonPhase profile and greetings.",
+                    style = MaterialTheme.typography.bodySmall
+                )
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = {
+                        if (it.length <= 48) {
+                            name = it
+                            error = null
+                        }
+                    },
+                    label = { Text("Full Name *") },
+                    singleLine = true,
+                    isError = error != null,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                if (error != null) {
+                    Text(
+                        text = error!!,
+                        color = MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    val trimmed = name.trim()
+                    if (trimmed.isEmpty()) {
+                        error = "Name is mandatory to continue."
+                    } else {
+                        onSaveName(trimmed)
+                    }
+                }
+            ) {
+                Text("Continue")
             }
         }
     )
