@@ -14,6 +14,7 @@ import com.example.domain.UserProfile
 import com.example.security.CryptoManager
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
@@ -160,12 +161,15 @@ class CycleRepository(
     }
 
     suspend fun importJson(jsonString: String): Int = withContext(Dispatchers.IO) {
-        val root = JSONObject(jsonString)
+        val cleaned = jsonString.trimStart('\uFEFF').trim()
+        val root = JSONObject(cleaned)
         val logsArray = root.optJSONArray("logs")
             ?: throw IllegalArgumentException("Unrecognized MoonPhase backup format")
+        val existingPrefs = prefs.preferences.first()
         val profileObj = root.optJSONObject("profile")
         if (profileObj != null) {
-            val profileName = profileObj.optString("name", root.optString("displayName", "")).trim()
+            val rawName = profileObj.optString("name", root.optString("displayName", "")).trim()
+            val profileName = rawName.ifBlank { existingPrefs.displayName }
             val age = if (profileObj.has("ageYears") && !profileObj.isNull("ageYears")) {
                 profileObj.optInt("ageYears").takeIf { it in 10..120 }
             } else null

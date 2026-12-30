@@ -32,6 +32,7 @@ data class RestorePromptState(
     val remoteFileId: String? = null,
     val remoteModifiedAtMillis: Long = 0L,
     val needsPassphrase: Boolean = true,
+    val isEncrypted: Boolean = true,
     val errorMessage: String? = null,
     val isRestoring: Boolean = false
 )

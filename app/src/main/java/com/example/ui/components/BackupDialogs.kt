@@ -131,17 +131,24 @@ fun RestoreBackupPromptDialog(
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
-                    text = "A private backup was found on ${state.sourceLabel}. Would you like to restore your logged data or keep what you have now?",
+                    text = if (state.isEncrypted) {
+                        "A private backup was found in ${state.sourceLabel}. Would you like to restore your logged data or keep what you have now?"
+                    } else {
+                        "A backup was found in ${state.sourceLabel}. Would you like to restore your logged data or keep what you have now?"
+                    },
                     style = MaterialTheme.typography.bodyMedium
                 )
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    if (state.createdAtMillis > 0L) {
+                        Text(
+                            text = "Last updated: ${formatBackupTimestamp(state.createdAtMillis)}",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
                     Text(
-                        text = "Last updated: ${formatBackupTimestamp(state.createdAtMillis)}",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                    Text(
-                        text = "${state.entryCount} saved day${if (state.entryCount == 1) "" else "s"} • Private backup",
+                        text = "${state.entryCount} saved day${if (state.entryCount == 1) "" else "s"} • " +
+                            if (state.isEncrypted) "Private backup" else "Local backup",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )

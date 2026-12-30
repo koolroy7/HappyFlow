@@ -77,4 +77,24 @@ class BackupCryptoTest {
         assertFalse(BackupCrypto.isEncryptedBackup(samplePlaintext))
         assertNull(BackupCrypto.peekMetadata(samplePlaintext))
     }
+
+    @Test
+    fun encryptAndDecrypt_handlesUtf8BomAndPrettyWhitespace() {
+        val envelope = BackupCrypto.encryptBackup(
+            plaintextJson = samplePlaintext,
+            passphrase = "moon-cat-passphrase",
+            entryCount = 3,
+            createdAtMillis = 1798000000000L,
+            iterations = 20_000
+        )
+        val withBomAndWhitespace = "\uFEFF  \n$envelope\n  "
+
+        assertTrue(BackupCrypto.isEncryptedBackup(withBomAndWhitespace))
+        val meta = BackupCrypto.peekMetadata(withBomAndWhitespace)
+        assertNotNull(meta)
+        assertEquals(3, meta?.entryCount)
+
+        val decrypted = BackupCrypto.decryptBackup(withBomAndWhitespace, "moon-cat-passphrase")
+        assertEquals(samplePlaintext, decrypted)
+    }
 }

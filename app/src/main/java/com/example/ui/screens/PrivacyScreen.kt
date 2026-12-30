@@ -610,6 +610,11 @@ fun PrivacyScreen(
                             Icon(Icons.Rounded.Shield, contentDescription = null, tint = verified, modifier = Modifier.size(18.dp))
                             Text("Your Data", style = MaterialTheme.typography.titleMedium, color = cs.onSurface)
                         }
+                        Text(
+                            text = "Save a backup copy to your phone, or pick one from Files or Downloads to restore it.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = cs.onSurfaceVariant
+                        )
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -624,7 +629,7 @@ fun PrivacyScreen(
                             ) {
                                 Icon(Icons.Rounded.Download, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(modifier = Modifier.width(6.dp))
-                                Text("Save Backup")
+                                Text("Save Backup", maxLines = 1)
                             }
                             OutlinedButton(
                                 onClick = onImportBackup,
@@ -636,7 +641,7 @@ fun PrivacyScreen(
                             ) {
                                 Icon(Icons.Rounded.Upload, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(modifier = Modifier.width(6.dp))
-                                Text("Restore")
+                                Text("Restore", maxLines = 1)
                             }
                         }
                         Spacer(modifier = Modifier.height(4.dp))

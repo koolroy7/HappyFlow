@@ -130,7 +130,7 @@ object BackupCrypto {
     }
 
     private fun parseEnvelope(json: String): EncryptedBackupMetadata? {
-        val trimmed = json.trim()
+        val trimmed = json.trimStart('\uFEFF').trim()
         if (!trimmed.startsWith("{") || !trimmed.endsWith("}")) return null
         val fields = parseFlatJsonObject(trimmed) ?: return null
         val format = fields["format"] ?: return null

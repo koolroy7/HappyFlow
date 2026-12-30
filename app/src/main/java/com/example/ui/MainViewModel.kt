@@ -276,6 +276,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         suppressAutoLockForAuth = true
     }
 
+    fun markLaunchingExternalPicker() {
+        suppressAutoLockForAuth = true
+    }
+
+    fun clearExternalPickerSuppression() {
+        suppressAutoLockForAuth = false
+    }
+
     fun onGoogleConsentCancelled() {
         suppressAutoLockForAuth = false
         _isBackupBusy.value = false
@@ -798,6 +806,32 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
         viewModelScope.launch(Dispatchers.Default) {
             val prefs = prefsStore.preferences.first()
+
+            if (!prompt.isEncrypted) {
+                runCatching {
+                    val count = repository.importJson(prompt.encryptedEnvelopeJson)
+                    if (!prefs.onboardingCompleted) {
+                        val updated = prefsStore.preferences.first()
+                        prefsStore.completeOnboarding(updated.cycleConfig, updated.displayName)
+                    }
+                    count
+                }.onSuccess { count ->
+                    _restorePrompt.value = null
+                    _showSetupScreen.value = false
+                    _statusMessage.value = when (count) {
+                        0 -> "Restored profile and settings"
+                        1 -> "Restored 1 entry"
+                        else -> "Restored $count entries"
+                    }
+                }.onFailure {
+                    _restorePrompt.value = prompt.copy(
+                        isRestoring = false,
+                        errorMessage = "This backup file can't be opened."
+                    )
+                }
+                return@launch
+            }
+
             val passphrase = enteredPassphrase?.takeIf { it.isNotEmpty() }
                 ?: crypto.decrypt(prefs.wrappedBackupPassphrase)
 
@@ -817,7 +851,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     prefsStore.saveWrappedBackupPassphrase(crypto.encrypt(enteredPassphrase))
                 }
                 if (!prefs.onboardingCompleted) {
-                    prefsStore.completeOnboarding(prefs.cycleConfig, prefs.displayName)
+                    val updated = prefsStore.preferences.first()
+                    prefsStore.completeOnboarding(updated.cycleConfig, updated.displayName)
                 }
                 if (prompt.remoteFileId != null) {
                     prefsStore.recordBackupSuccess(
@@ -830,10 +865,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             }.onSuccess { count ->
                 _restorePrompt.value = null
                 _showSetupScreen.value = false
-                _statusMessage.value = if (count == 1) {
-                    "Restored 1 entry"
-                } else {
-                    "Restored $count entries"
+                _statusMessage.value = when (count) {
+                    0 -> "Restored profile and settings"
+                    1 -> "Restored 1 entry"
+                    else -> "Restored $count entries"
                 }
             }.onFailure {
                 _restorePrompt.value = prompt.copy(
@@ -893,31 +928,38 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         return repository.exportEncryptedBackup(prefs.cycleConfig, prefs.displayName, passphrase, prefs.profile).first
     }
 
-    fun importBackupJson(rawText: String, sourceLabel: String = "a local backup file") {
-        val meta = BackupCrypto.peekMetadata(rawText)
+    fun importBackupJson(rawText: String, sourceLabel: String = "your local backup file") {
+        val cleaned = rawText.trimStart('\uFEFF').trim()
+        val meta = BackupCrypto.peekMetadata(cleaned)
         if (meta != null) {
             _restorePrompt.value = RestorePromptState(
                 sourceLabel = sourceLabel,
-                encryptedEnvelopeJson = rawText,
+                encryptedEnvelopeJson = cleaned,
                 createdAtMillis = meta.createdAtMillis,
                 entryCount = meta.entryCount,
-                needsPassphrase = true
+                needsPassphrase = true,
+                isEncrypted = true
             )
             return
         }
-        viewModelScope.launch {
-            runCatching { repository.importJson(rawText) }
-                .onSuccess { count ->
-                    _statusMessage.value = if (count == 1) {
-                        "Restored 1 entry"
-                    } else {
-                        "Restored $count entries"
-                    }
-                }
-                .onFailure {
-                    _statusMessage.value = "Backup file is invalid or unrecognized"
-                }
+        val plainMeta = runCatching {
+            val root = org.json.JSONObject(cleaned)
+            val logs = root.optJSONArray("logs") ?: return@runCatching null
+            val createdAt = root.optLong("exportedAtMillis", 0L).coerceAtLeast(0L)
+            createdAt to logs.length()
+        }.getOrNull()
+        if (plainMeta != null) {
+            _restorePrompt.value = RestorePromptState(
+                sourceLabel = sourceLabel,
+                encryptedEnvelopeJson = cleaned,
+                createdAtMillis = plainMeta.first,
+                entryCount = plainMeta.second,
+                needsPassphrase = false,
+                isEncrypted = false
+            )
+            return
         }
+        _statusMessage.value = "That doesn't look like a MoonPhase backup file"
     }
 
     fun wipeAllData() {

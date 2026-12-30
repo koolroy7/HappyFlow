@@ -1,7 +1,10 @@
 package com.example
 
 import android.app.Activity
+import android.content.Context
+import android.net.Uri
 import android.os.Bundle
+import android.provider.OpenableColumns
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
@@ -19,10 +22,12 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
+import java.io.ByteArrayOutputStream
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AutoGraph
 import androidx.compose.material.icons.outlined.CalendarMonth
@@ -142,14 +147,15 @@ class MainActivity : ComponentActivity() {
             val exportLauncher = rememberLauncherForActivityResult(
                 contract = ActivityResultContracts.CreateDocument("application/json")
             ) { uri ->
+                viewModel.clearExternalPickerSuppression()
                 if (uri != null) {
                     scope.launch {
                         runCatching {
                             val (payload, isEncrypted) = viewModel.buildLocalBackupExport()
                             withContext(Dispatchers.IO) {
-                                context.contentResolver.openOutputStream(uri)?.use { out ->
-                                    out.write(payload.toByteArray(Charsets.UTF_8))
-                                }
+                                val out = context.contentResolver.openOutputStream(uri)
+                                    ?: throw IllegalStateException("Cannot open destination")
+                                out.use { it.write(payload.toByteArray(Charsets.UTF_8)) }
                             }
                             isEncrypted
                         }.onSuccess { isEncrypted ->
@@ -157,32 +163,33 @@ class MainActivity : ComponentActivity() {
                                 if (isEncrypted) "Protected backup saved" else "Backup saved"
                             )
                         }.onFailure {
-                            snackbarHostState.showSnackbar("Export failed")
+                            snackbarHostState.showSnackbar("Couldn't save backup file")
                         }
                     }
                 }
             }
 
-            // Zero-permission SAF JSON Import
+            // Zero-permission SAF Import (accepts any MIME type so OEM file managers never gray out .json/.enc.json)
             val importLauncher = rememberLauncherForActivityResult(
                 contract = ActivityResultContracts.OpenDocument()
             ) { uri ->
+                viewModel.clearExternalPickerSuppression()
                 if (uri != null) {
                     scope.launch {
                         runCatching {
                             withContext(Dispatchers.IO) {
-                                context.contentResolver.openInputStream(uri)?.use { input ->
-                                    input.bufferedReader(Charsets.UTF_8).readText()
-                                }
+                                val fileName = resolveDocumentDisplayName(context, uri)
+                                val text = readBackupTextSafely(context, uri)
+                                fileName to text
                             }
-                        }.onSuccess { text ->
-                            if (!text.isNullOrBlank()) {
-                                viewModel.importBackupJson(text)
-                            } else {
-                                snackbarHostState.showSnackbar("Backup file is empty")
+                        }.onSuccess { (fileName, text) ->
+                            when {
+                                text == null -> snackbarHostState.showSnackbar("That file is too large to be a MoonPhase backup")
+                                text.isBlank() -> snackbarHostState.showSnackbar("That backup file is empty")
+                                else -> viewModel.importBackupJson(text, fileName)
                             }
                         }.onFailure {
-                            snackbarHostState.showSnackbar("Could not read backup file")
+                            snackbarHostState.showSnackbar("Couldn't read that backup file")
                         }
                     }
                 }
@@ -192,6 +199,7 @@ class MainActivity : ComponentActivity() {
             val photoPickerLauncher = rememberLauncherForActivityResult(
                 contract = ActivityResultContracts.PickVisualMedia()
             ) { uri ->
+                viewModel.clearExternalPickerSuppression()
                 if (uri != null) {
                     viewModel.saveCustomPhotoFromUri(uri)
                 }
@@ -235,36 +243,38 @@ class MainActivity : ComponentActivity() {
                 themeMode = state.preferences.themeMode,
                 forceDarkSystemBars = state.isLocked
             ) {
-                when {
-                    !state.isReady -> {
-                        Surface(
-                            modifier = Modifier.fillMaxSize(),
-                            color = MaterialTheme.colorScheme.background
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
+                Box(modifier = Modifier.fillMaxSize()) {
+                    when {
+                        !state.isReady -> {
+                            Surface(
+                                modifier = Modifier.fillMaxSize(),
+                                color = MaterialTheme.colorScheme.background
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
+                                }
                             }
                         }
-                    }
 
-                    state.isLocked -> {
-                        LockScreen(
-                            discreetHeader = state.preferences.discreetHeader,
-                            errorMessage = state.pinError,
-                            onUnlockAttempt = viewModel::unlockWithPin,
-                            onClearError = viewModel::clearPinError
-                        )
-                    }
+                        state.isLocked -> {
+                            LockScreen(
+                                discreetHeader = state.preferences.discreetHeader,
+                                errorMessage = state.pinError,
+                                onUnlockAttempt = viewModel::unlockWithPin,
+                                onClearError = viewModel::clearPinError
+                            )
+                        }
 
-                    !state.preferences.onboardingCompleted && !state.showSetupScreen -> {
-                        WelcomeScreen(
-                            onGetStarted = viewModel::openOnboardingSetup,
-                            onRestoreFromGoogle = viewModel::checkGoogleRestoreNow,
-                            onRestoreFromFile = {
-                                importLauncher.launch(arrayOf("application/json", "text/plain"))
-                            }
-                        )
-                    }
+                        !state.preferences.onboardingCompleted && !state.showSetupScreen -> {
+                            WelcomeScreen(
+                                onGetStarted = viewModel::openOnboardingSetup,
+                                onRestoreFromGoogle = viewModel::checkGoogleRestoreNow,
+                                onRestoreFromFile = {
+                                    viewModel.markLaunchingExternalPicker()
+                                    importLauncher.launch(arrayOf("*/*"))
+                                }
+                            )
+                        }
 
                     !state.preferences.onboardingCompleted -> {
                         OnboardingScreen(
@@ -328,16 +338,6 @@ class MainActivity : ComponentActivity() {
                             Scaffold(
                                 containerColor = MaterialTheme.colorScheme.background,
                                 contentWindowInsets = WindowInsets.safeDrawing,
-                                snackbarHost = {
-                                    SnackbarHost(snackbarHostState) { data ->
-                                        Snackbar(
-                                            snackbarData = data,
-                                            shape = RoundedCornerShape(16.dp),
-                                            containerColor = MaterialTheme.colorScheme.inverseSurface,
-                                            contentColor = MaterialTheme.colorScheme.inverseOnSurface
-                                        )
-                                    }
-                                },
                                 bottomBar = {
                                     if (!useRail) {
                                         NavigationBar(
@@ -444,6 +444,7 @@ class MainActivity : ComponentActivity() {
                                                 prediction = state.prediction,
                                                 onSaveProfile = viewModel::saveProfile,
                                                 onPickCustomPhoto = {
+                                                    viewModel.markLaunchingExternalPicker()
                                                     photoPickerLauncher.launch(
                                                         PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
                                                     )
@@ -476,10 +477,12 @@ class MainActivity : ComponentActivity() {
                                                 onUpdateCycleConfig = viewModel::updateCycleConfig,
                                                 onExportBackup = {
                                                     val ext = if (state.preferences.hasBackupPassphrase) "enc.json" else "json"
+                                                    viewModel.markLaunchingExternalPicker()
                                                     exportLauncher.launch("moonphase-backup-${CycleDate.today().toIso()}.$ext")
                                                 },
                                                 onImportBackup = {
-                                                    importLauncher.launch(arrayOf("application/json", "text/plain"))
+                                                    viewModel.markLaunchingExternalPicker()
+                                                    importLauncher.launch(arrayOf("*/*"))
                                                 },
                                                 onWipeAllData = viewModel::wipeAllData
                                             )
@@ -551,8 +554,65 @@ class MainActivity : ComponentActivity() {
                         onSkip = viewModel::skipRestorePrompt
                     )
                 }
+
+                    val showingBottomBar = state.isReady && !state.isLocked && state.preferences.onboardingCompleted
+                    SnackbarHost(
+                        hostState = snackbarHostState,
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .navigationBarsPadding()
+                            .padding(
+                                start = 16.dp,
+                                end = 16.dp,
+                                bottom = if (showingBottomBar) 88.dp else 16.dp
+                            )
+                    ) { data ->
+                        Snackbar(
+                            snackbarData = data,
+                            shape = RoundedCornerShape(16.dp),
+                            containerColor = MaterialTheme.colorScheme.inverseSurface,
+                            contentColor = MaterialTheme.colorScheme.inverseOnSurface
+                        )
+                    }
+                }
             }
         }
+    }
+}
+
+private const val MAX_BACKUP_BYTES = 5 * 1024 * 1024
+
+private fun resolveDocumentDisplayName(context: Context, uri: Uri): String {
+    return runCatching {
+        context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+            if (cursor.moveToFirst()) {
+                val idx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                if (idx >= 0) cursor.getString(idx)?.takeIf { it.isNotBlank() } else null
+            } else null
+        }
+    }.getOrNull() ?: "your local backup file"
+}
+
+/**
+ * Reads a user-selected backup file as UTF-8 with a 5 MB safety cap so accidentally
+ * picking a large media file fails gracefully instead of exhausting memory.
+ * Returns null if the file exceeds [MAX_BACKUP_BYTES].
+ */
+private fun readBackupTextSafely(context: Context, uri: Uri): String? {
+    val input = context.contentResolver.openInputStream(uri)
+        ?: throw IllegalStateException("Cannot open backup stream")
+    input.use { stream ->
+        val buffer = ByteArray(8 * 1024)
+        val out = ByteArrayOutputStream()
+        var total = 0
+        while (true) {
+            val read = stream.read(buffer)
+            if (read == -1) break
+            total += read
+            if (total > MAX_BACKUP_BYTES) return null
+            out.write(buffer, 0, read)
+        }
+        return out.toString(Charsets.UTF_8.name())
     }
 }
 
