@@ -1,9 +1,17 @@
 package com.example.ui
 
 import android.app.Application
+import android.app.PendingIntent
+import android.content.Intent
 import androidx.compose.runtime.Immutable
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.backup.BackupCrypto
+import com.example.backup.BackupFrequency
+import com.example.backup.BackupScheduler
+import com.example.backup.DriveAuthOutcome
+import com.example.backup.GoogleDriveBackupClient
+import com.example.backup.RestorePromptState
 import com.example.data.AppPreferences
 import com.example.data.CycleRepository
 import com.example.data.PreferencesStore
@@ -21,17 +29,21 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 enum class MoonPhaseTab { TODAY, CALENDAR, INSIGHTS, PRIVACY }
 
+enum class PendingDriveAction { CONNECT_AND_CHECK, BACKUP_NOW, CHECK_RESTORE }
+
 @Immutable
 data class MainUiState(
     val isReady: Boolean = false,
     val isLocked: Boolean = false,
     val pinError: String? = null,
+    val showSetupScreen: Boolean = false,
     val preferences: AppPreferences = AppPreferences(),
     val prediction: CyclePredictionResult = CyclePredictionEngine.analyze(emptyList()),
     val totalSavedDays: Int = 0,
@@ -39,7 +51,12 @@ data class MainUiState(
     val selectedDate: CycleDate = CycleDate.today(),
     val visibleMonth: CycleDate = CycleDate.today().firstOfMonth(),
     val editorDate: CycleDate? = null,
-    val statusMessage: String? = null
+    val statusMessage: String? = null,
+    val isBackupBusy: Boolean = false,
+    val restorePrompt: RestorePromptState? = null,
+    val pendingConsentIntent: PendingIntent? = null,
+    val showPassphraseDialog: Boolean = false,
+    val showGoogleSetupDialog: Boolean = false
 )
 
 class MainViewModel(application: Application) : AndroidViewModel(application) {
@@ -48,20 +65,38 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val prefsStore = PreferencesStore(application)
     private val database = MoonPhaseDatabase.getInstance(application)
     private val repository = CycleRepository(database.dailyLogDao(), crypto, prefsStore)
+    private val driveClient = GoogleDriveBackupClient(application)
 
     private val _today = MutableStateFlow(CycleDate.today())
     private val _selectedTab = MutableStateFlow(MoonPhaseTab.TODAY)
     private val _selectedDate = MutableStateFlow(CycleDate.today())
     private val _visibleMonth = MutableStateFlow(CycleDate.today().firstOfMonth())
     private val _editorDate = MutableStateFlow<CycleDate?>(null)
+    private val _showSetupScreen = MutableStateFlow(false)
     private val _isLocked = MutableStateFlow<Boolean?>(null)
     private val _pinError = MutableStateFlow<String?>(null)
     private val _statusMessage = MutableStateFlow<String?>(null)
+    private val _isBackupBusy = MutableStateFlow(false)
+    private val _restorePrompt = MutableStateFlow<RestorePromptState?>(null)
+    private val _pendingConsentIntent = MutableStateFlow<PendingIntent?>(null)
+    private val _showPassphraseDialog = MutableStateFlow(false)
+    private val _showGoogleSetupDialog = MutableStateFlow(false)
+
+    private var pendingDriveAction: PendingDriveAction = PendingDriveAction.CONNECT_AND_CHECK
+    private var autoCheckCompletedThisSession = false
+    private var suppressAutoLockForAuth = false
 
     init {
-        // Warm Android Keystore master key off the main thread so cold start stays smooth.
         viewModelScope.launch(Dispatchers.IO) {
             crypto.getStatus()
+            val prefs = prefsStore.preferences.first()
+            BackupScheduler.syncSchedule(
+                context = getApplication(),
+                enabled = prefs.backupEnabled,
+                hasPassphrase = prefs.hasBackupPassphrase,
+                frequency = prefs.backupFrequency,
+                wifiOnly = prefs.backupWifiOnly
+            )
         }
     }
 
@@ -73,20 +108,28 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             _selectedTab,
             _selectedDate,
             _visibleMonth,
-            _editorDate
-        ) { tab, selDate, visMonth, editDate ->
-            NavSlice(tab, selDate, visMonth, editDate)
+            _editorDate,
+            _showSetupScreen
+        ) { tab, selDate, visMonth, editDate, showSetup ->
+            NavSlice(tab, selDate, visMonth, editDate, showSetup)
         },
         combine(
             _isLocked,
             _pinError,
-            _statusMessage
-        ) { locked, err, msg ->
-            SecuritySlice(locked, err, msg)
+            _statusMessage,
+            combine(
+                _isBackupBusy,
+                _restorePrompt,
+                _pendingConsentIntent,
+                _showPassphraseDialog,
+                _showGoogleSetupDialog
+            ) { busy, prompt, intent, showPass, showGoogleSetup ->
+                BackupSlice(busy, prompt, intent, showPass, showGoogleSetup)
+            }
+        ) { locked, err, msg, backup ->
+            SecurityAndBackupSlice(locked, err, msg, backup)
         }
     ) { prefs, logs, today, nav, sec ->
-        // Default to locked synchronously on first ready emission when a PIN is enabled
-        // so private cycle data never flashes for a frame.
         val effectiveLocked = if (!prefs.isPinEnabled) {
             false
         } else {
@@ -102,6 +145,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             isReady = true,
             isLocked = effectiveLocked,
             pinError = sec.pinError,
+            showSetupScreen = nav.showSetupScreen,
             preferences = prefs,
             prediction = prediction,
             totalSavedDays = logs.size,
@@ -109,13 +153,26 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             selectedDate = nav.selectedDate,
             visibleMonth = nav.visibleMonth,
             editorDate = nav.editorDate,
-            statusMessage = sec.statusMessage
+            statusMessage = sec.statusMessage,
+            isBackupBusy = sec.backup.isBusy,
+            restorePrompt = sec.backup.restorePrompt,
+            pendingConsentIntent = sec.backup.consentIntent,
+            showPassphraseDialog = sec.backup.showPassphraseDialog,
+            showGoogleSetupDialog = sec.backup.showGoogleSetupDialog
         )
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5000),
         initialValue = MainUiState()
     )
+
+    fun openOnboardingSetup() {
+        _showSetupScreen.value = true
+    }
+
+    fun backToWelcome() {
+        _showSetupScreen.value = false
+    }
 
     fun refreshToday() {
         val now = CycleDate.today()
@@ -125,6 +182,25 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             if (_selectedDate.value == previous) {
                 _selectedDate.value = now
                 _visibleMonth.value = now.firstOfMonth()
+            }
+        }
+    }
+
+    fun checkForRemoteBackupOnStartup() {
+        if (autoCheckCompletedThisSession) return
+        val prefs = uiState.value.preferences
+        if (!prefs.backupEnabled) return
+        autoCheckCompletedThisSession = true
+        viewModelScope.launch {
+            when (val auth = driveClient.authorize()) {
+                is DriveAuthOutcome.Authorized -> {
+                    checkDriveForBackup(
+                        accessToken = auth.accessToken,
+                        accountEmail = auth.accountEmail,
+                        alwaysPrompt = false
+                    )
+                }
+                else -> Unit // Avoid popping consent unexpectedly on cold launch
             }
         }
     }
@@ -167,18 +243,69 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _statusMessage.value = null
     }
 
-    fun completeOnboarding(lastPeriodStart: CycleDate?, cycleLength: Int, periodLength: Int, lutealLength: Int) {
+    fun clearPendingConsentIntent() {
+        _pendingConsentIntent.value = null
+    }
+
+    fun openPassphraseDialog() {
+        _showPassphraseDialog.value = true
+    }
+
+    fun closePassphraseDialog() {
+        _showPassphraseDialog.value = false
+    }
+
+    fun closeGoogleSetupDialog() {
+        _showGoogleSetupDialog.value = false
+    }
+
+    fun useLocalEncryptedBackupFromSetup() {
+        _showGoogleSetupDialog.value = false
+        _showPassphraseDialog.value = true
+    }
+
+    fun markLaunchingGoogleConsent() {
+        suppressAutoLockForAuth = true
+    }
+
+    fun onGoogleConsentCancelled() {
+        suppressAutoLockForAuth = false
+        _isBackupBusy.value = false
+        _statusMessage.value = "Google sign-in cancelled"
+    }
+
+    fun completeOnboarding(
+        displayName: String,
+        lastPeriodStart: CycleDate?,
+        cycleLength: Int,
+        periodLength: Int,
+        lutealLength: Int
+    ) {
         viewModelScope.launch {
             val config = CycleConfig(
                 defaultCycleLength = cycleLength.coerceIn(21, 45),
                 defaultPeriodLength = periodLength.coerceIn(2, 10),
                 lutealPhaseLength = lutealLength.coerceIn(10, 16)
             )
-            prefsStore.completeOnboarding(config)
+            prefsStore.completeOnboarding(config, displayName)
             if (lastPeriodStart != null) {
                 repository.savePeriodStart(lastPeriodStart, config.defaultPeriodLength)
+                triggerOnChangeBackup()
             }
-            _statusMessage.value = "Welcome to MoonPhase"
+            _showSetupScreen.value = false
+            _statusMessage.value = if (displayName.isNotBlank()) {
+                "Welcome to MoonPhase, ${displayName.trim()}"
+            } else {
+                "Welcome to MoonPhase"
+            }
+        }
+    }
+
+    fun setDisplayName(name: String) {
+        viewModelScope.launch {
+            prefsStore.setDisplayName(name)
+            _statusMessage.value = "Greeting updated"
+            triggerOnChangeBackup()
         }
     }
 
@@ -187,6 +314,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             repository.saveLog(log)
             _editorDate.value = null
             _statusMessage.value = if (log.hasContent) "Saved privately" else "Entry cleared"
+            triggerOnChangeBackup()
         }
     }
 
@@ -195,6 +323,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             repository.deleteLog(date)
             _editorDate.value = null
             _statusMessage.value = "Entry removed"
+            triggerOnChangeBackup()
         }
     }
 
@@ -208,6 +337,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             repository.incrementWater(date, delta = 1)
             val next = current + 1
             _statusMessage.value = "$next cup${if (next == 1) "" else "s"} of water logged"
+            triggerOnChangeBackup()
         }
     }
 
@@ -222,6 +352,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 repository.savePeriodStart(date, periodLen)
                 _statusMessage.value = "Marked $periodLen period days from ${date.formatMonthDay()}"
             }
+            triggerOnChangeBackup()
         }
     }
 
@@ -230,6 +361,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             val periodLen = uiState.value.preferences.cycleConfig.defaultPeriodLength
             repository.savePeriodStart(date, periodLen)
             _statusMessage.value = "Marked $periodLen period days from ${date.formatMonthDay()}"
+            triggerOnChangeBackup()
         }
     }
 
@@ -243,6 +375,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             prefsStore.updateCycleConfig(next)
             _statusMessage.value = "Cycle defaults updated"
+            triggerOnChangeBackup()
         }
     }
 
@@ -290,6 +423,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun onAppBackgrounded() {
+        if (suppressAutoLockForAuth) return
         val prefs = uiState.value.preferences
         if (prefs.isPinEnabled && prefs.autoLockOnBackground) {
             _isLocked.value = true
@@ -314,13 +448,369 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _pinError.value = null
     }
 
-    suspend fun buildExportJson(): String {
-        return repository.exportJson(uiState.value.preferences.cycleConfig)
+    // --- Encrypted Google Account Backup & Restore ---
+
+    fun connectGoogleBackup() {
+        startDriveAuthorization(PendingDriveAction.CONNECT_AND_CHECK)
     }
 
-    fun importBackupJson(json: String) {
+    fun checkGoogleRestoreNow() {
+        startDriveAuthorization(PendingDriveAction.CHECK_RESTORE)
+    }
+
+    fun backUpToGoogleNow() {
+        val prefs = uiState.value.preferences
+        if (!prefs.hasBackupPassphrase) {
+            _showPassphraseDialog.value = true
+            return
+        }
+        startDriveAuthorization(PendingDriveAction.BACKUP_NOW)
+    }
+
+    fun disconnectGoogleBackup() {
         viewModelScope.launch {
-            runCatching { repository.importJson(json) }
+            prefsStore.disconnectGoogleBackup()
+            BackupScheduler.syncSchedule(
+                context = getApplication(),
+                enabled = false,
+                hasPassphrase = false,
+                frequency = BackupFrequency.MANUAL,
+                wifiOnly = true
+            )
+            _statusMessage.value = "Google backup disconnected"
+        }
+    }
+
+    fun setBackupFrequency(frequency: BackupFrequency) {
+        viewModelScope.launch {
+            prefsStore.setBackupFrequency(frequency)
+            val prefs = prefsStore.preferences.first()
+            BackupScheduler.syncSchedule(
+                context = getApplication(),
+                enabled = prefs.backupEnabled,
+                hasPassphrase = prefs.hasBackupPassphrase,
+                frequency = frequency,
+                wifiOnly = prefs.backupWifiOnly
+            )
+            _statusMessage.value = "Backup schedule: ${frequency.label}"
+        }
+    }
+
+    fun setBackupWifiOnly(wifiOnly: Boolean) {
+        viewModelScope.launch {
+            prefsStore.setBackupWifiOnly(wifiOnly)
+            val prefs = prefsStore.preferences.first()
+            BackupScheduler.syncSchedule(
+                context = getApplication(),
+                enabled = prefs.backupEnabled,
+                hasPassphrase = prefs.hasBackupPassphrase,
+                frequency = prefs.backupFrequency,
+                wifiOnly = wifiOnly
+            )
+        }
+    }
+
+    fun saveBackupPassphrase(passphrase: String) {
+        _showPassphraseDialog.value = false
+        viewModelScope.launch(Dispatchers.Default) {
+            val wrapped = crypto.encrypt(passphrase)
+            prefsStore.saveWrappedBackupPassphrase(wrapped)
+            val prefs = prefsStore.preferences.first()
+            BackupScheduler.syncSchedule(
+                context = getApplication(),
+                enabled = prefs.backupEnabled,
+                hasPassphrase = true,
+                frequency = prefs.backupFrequency,
+                wifiOnly = prefs.backupWifiOnly
+            )
+            _statusMessage.value = "Backup passphrase saved securely"
+            if (prefs.backupEnabled) {
+                startDriveAuthorization(PendingDriveAction.BACKUP_NOW)
+            }
+        }
+    }
+
+    private fun startDriveAuthorization(action: PendingDriveAction) {
+        pendingDriveAction = action
+        _isBackupBusy.value = true
+        viewModelScope.launch {
+            when (val outcome = driveClient.authorize()) {
+                is DriveAuthOutcome.Authorized -> {
+                    executeDriveAction(action, outcome.accessToken, outcome.accountEmail)
+                }
+                is DriveAuthOutcome.NeedsConsent -> {
+                    _isBackupBusy.value = false
+                    suppressAutoLockForAuth = true
+                    _pendingConsentIntent.value = outcome.pendingIntent
+                }
+                is DriveAuthOutcome.NeedsConsoleSetup -> {
+                    _isBackupBusy.value = false
+                    prefsStore.recordBackupStatus("Google Cloud OAuth setup required")
+                    _showGoogleSetupDialog.value = true
+                }
+                is DriveAuthOutcome.Error -> {
+                    _isBackupBusy.value = false
+                    prefsStore.recordBackupStatus(outcome.message)
+                    _statusMessage.value = outcome.message
+                }
+            }
+        }
+    }
+
+    fun handleGoogleConsentResult(data: Intent?) {
+        suppressAutoLockForAuth = false
+        _isBackupBusy.value = true
+        viewModelScope.launch {
+            when (val outcome = driveClient.handleAuthorizationIntent(data)) {
+                is DriveAuthOutcome.Authorized -> {
+                    executeDriveAction(pendingDriveAction, outcome.accessToken, outcome.accountEmail)
+                }
+                is DriveAuthOutcome.NeedsConsent -> {
+                    _isBackupBusy.value = false
+                    suppressAutoLockForAuth = true
+                    _pendingConsentIntent.value = outcome.pendingIntent
+                }
+                is DriveAuthOutcome.NeedsConsoleSetup -> {
+                    _isBackupBusy.value = false
+                    prefsStore.recordBackupStatus("Google Cloud OAuth setup required")
+                    _showGoogleSetupDialog.value = true
+                }
+                is DriveAuthOutcome.Error -> {
+                    _isBackupBusy.value = false
+                    _statusMessage.value = outcome.message
+                }
+            }
+        }
+    }
+
+    private suspend fun executeDriveAction(
+        action: PendingDriveAction,
+        accessToken: String,
+        accountEmail: String?
+    ) {
+        val resolvedEmail = accountEmail?.takeIf { it.isNotBlank() }
+            ?: driveClient.fetchAccountEmail(accessToken)
+        val label = resolvedEmail ?: "Google Account"
+        prefsStore.setGoogleBackupConnected(label, enabled = true)
+
+        when (action) {
+            PendingDriveAction.CONNECT_AND_CHECK -> {
+                val found = checkDriveForBackup(accessToken, label, alwaysPrompt = true)
+                _isBackupBusy.value = false
+                if (!found) {
+                    val prefs = prefsStore.preferences.first()
+                    if (!prefs.hasBackupPassphrase) {
+                        _showPassphraseDialog.value = true
+                        _statusMessage.value = "Connected to $label — set a passphrase to encrypt backups"
+                    } else {
+                        _statusMessage.value = "Connected to $label"
+                    }
+                }
+            }
+
+            PendingDriveAction.CHECK_RESTORE -> {
+                val found = checkDriveForBackup(accessToken, label, alwaysPrompt = true)
+                _isBackupBusy.value = false
+                if (!found) {
+                    _statusMessage.value = "No backup found on $label yet"
+                }
+            }
+
+            PendingDriveAction.BACKUP_NOW -> {
+                uploadBackupNow(accessToken, label)
+                _isBackupBusy.value = false
+            }
+        }
+    }
+
+    private suspend fun checkDriveForBackup(
+        accessToken: String,
+        accountEmail: String?,
+        alwaysPrompt: Boolean
+    ): Boolean {
+        return runCatching {
+            val remote = driveClient.findLatestBackup(accessToken) ?: return false
+            val prefs = prefsStore.preferences.first()
+            if (!alwaysPrompt) {
+                val isNewerThanLocal = remote.modifiedAtMillis > prefs.lastBackupAtMillis + 5_000L
+                val notDismissed = remote.modifiedAtMillis > prefs.dismissedRemoteBackupMillis
+                if (!isNewerThanLocal || !notDismissed) return false
+            }
+            val envelopeJson = driveClient.downloadBackup(accessToken, remote.fileId)
+            val meta = BackupCrypto.peekMetadata(envelopeJson)
+                ?: throw IllegalArgumentException("Backup file is unreadable or corrupted")
+            _restorePrompt.value = RestorePromptState(
+                sourceLabel = accountEmail?.takeIf { it.isNotBlank() } ?: "your Google Account",
+                encryptedEnvelopeJson = envelopeJson,
+                createdAtMillis = meta.createdAtMillis.takeIf { it > 0L } ?: remote.modifiedAtMillis,
+                entryCount = meta.entryCount,
+                remoteFileId = remote.fileId,
+                remoteModifiedAtMillis = remote.modifiedAtMillis,
+                needsPassphrase = !prefs.hasBackupPassphrase
+            )
+            true
+        }.getOrElse { err ->
+            if (alwaysPrompt) {
+                _statusMessage.value = err.localizedMessage ?: "Could not check Google backup"
+            }
+            false
+        }
+    }
+
+    private suspend fun uploadBackupNow(accessToken: String, accountEmail: String?) {
+        val prefs = prefsStore.preferences.first()
+        val passphrase = crypto.decrypt(prefs.wrappedBackupPassphrase)
+        if (passphrase.isNullOrBlank()) {
+            _showPassphraseDialog.value = true
+            return
+        }
+        runCatching {
+            val (encryptedJson, count) = repository.exportEncryptedBackup(
+                config = prefs.cycleConfig,
+                displayName = prefs.displayName,
+                passphrase = passphrase
+            )
+            val remote = driveClient.uploadBackup(
+                accessToken = accessToken,
+                encryptedEnvelopeJson = encryptedJson,
+                existingFileId = prefs.driveBackupFileId.takeIf { it.isNotBlank() }
+            )
+            if (!accountEmail.isNullOrBlank()) {
+                prefsStore.setGoogleBackupConnected(accountEmail, enabled = true)
+            }
+            prefsStore.recordBackupSuccess(remote.fileId, remote.modifiedAtMillis, count)
+            BackupScheduler.syncSchedule(
+                context = getApplication(),
+                enabled = true,
+                hasPassphrase = true,
+                frequency = prefs.backupFrequency,
+                wifiOnly = prefs.backupWifiOnly
+            )
+            count
+        }.onSuccess { count ->
+            _statusMessage.value = "Encrypted backup updated ($count day${if (count == 1) "" else "s"})"
+        }.onFailure { err ->
+            val msg = err.localizedMessage ?: "Could not upload Google backup"
+            prefsStore.recordBackupStatus(msg)
+            _statusMessage.value = msg
+        }
+    }
+
+    fun confirmRestore(enteredPassphrase: String?) {
+        val prompt = _restorePrompt.value ?: return
+        _restorePrompt.value = prompt.copy(isRestoring = true, errorMessage = null)
+
+        viewModelScope.launch(Dispatchers.Default) {
+            val prefs = prefsStore.preferences.first()
+            val passphrase = enteredPassphrase?.takeIf { it.isNotEmpty() }
+                ?: crypto.decrypt(prefs.wrappedBackupPassphrase)
+
+            if (passphrase.isNullOrEmpty()) {
+                _restorePrompt.value = prompt.copy(
+                    isRestoring = false,
+                    needsPassphrase = true,
+                    errorMessage = "Enter your backup passphrase to decrypt."
+                )
+                return@launch
+            }
+
+            runCatching {
+                val plaintext = BackupCrypto.decryptBackup(prompt.encryptedEnvelopeJson, passphrase)
+                val count = repository.importJson(plaintext)
+                if (enteredPassphrase != null && enteredPassphrase.length >= BackupCrypto.MIN_PASSPHRASE_LENGTH) {
+                    prefsStore.saveWrappedBackupPassphrase(crypto.encrypt(enteredPassphrase))
+                }
+                if (!prefs.onboardingCompleted) {
+                    prefsStore.completeOnboarding(prefs.cycleConfig, prefs.displayName)
+                }
+                if (prompt.remoteFileId != null) {
+                    prefsStore.recordBackupSuccess(
+                        fileId = prompt.remoteFileId,
+                        timestampMillis = prompt.remoteModifiedAtMillis.takeIf { it > 0L } ?: prompt.createdAtMillis,
+                        entryCount = count
+                    )
+                }
+                count
+            }.onSuccess { count ->
+                _restorePrompt.value = null
+                _showSetupScreen.value = false
+                _statusMessage.value = if (count == 1) {
+                    "Restored 1 encrypted entry"
+                } else {
+                    "Restored $count encrypted entries"
+                }
+            }.onFailure { err ->
+                _restorePrompt.value = prompt.copy(
+                    isRestoring = false,
+                    needsPassphrase = true,
+                    errorMessage = err.localizedMessage ?: "Incorrect passphrase or invalid backup"
+                )
+            }
+        }
+    }
+
+    fun skipRestorePrompt() {
+        val prompt = _restorePrompt.value ?: return
+        _restorePrompt.value = null
+        if (prompt.remoteModifiedAtMillis > 0L) {
+            viewModelScope.launch {
+                prefsStore.setDismissedRemoteBackupMillis(prompt.remoteModifiedAtMillis)
+            }
+        }
+        _statusMessage.value = "Kept current device data"
+    }
+
+    private fun triggerOnChangeBackup() {
+        viewModelScope.launch {
+            val prefs = prefsStore.preferences.first()
+            BackupScheduler.enqueueDebouncedSync(
+                context = getApplication(),
+                enabled = prefs.backupEnabled,
+                hasPassphrase = prefs.hasBackupPassphrase,
+                frequency = prefs.backupFrequency,
+                wifiOnly = prefs.backupWifiOnly
+            )
+        }
+    }
+
+    // --- Local Backup Export & Import (Supports Encrypted & Legacy Plaintext JSON) ---
+
+    suspend fun buildLocalBackupExport(): Pair<String, Boolean> {
+        val prefs = uiState.value.preferences
+        val passphrase = if (prefs.hasBackupPassphrase) {
+            crypto.decrypt(prefs.wrappedBackupPassphrase)
+        } else null
+        return if (!passphrase.isNullOrEmpty()) {
+            repository.exportEncryptedBackup(prefs.cycleConfig, prefs.displayName, passphrase).first to true
+        } else {
+            repository.exportJson(prefs.cycleConfig, prefs.displayName) to false
+        }
+    }
+
+    suspend fun buildExportJson(): String {
+        val prefs = uiState.value.preferences
+        return repository.exportJson(prefs.cycleConfig, prefs.displayName)
+    }
+
+    suspend fun buildEncryptedExportJson(passphrase: String): String {
+        val prefs = uiState.value.preferences
+        return repository.exportEncryptedBackup(prefs.cycleConfig, prefs.displayName, passphrase).first
+    }
+
+    fun importBackupJson(rawText: String, sourceLabel: String = "a local backup file") {
+        val meta = BackupCrypto.peekMetadata(rawText)
+        if (meta != null) {
+            _restorePrompt.value = RestorePromptState(
+                sourceLabel = sourceLabel,
+                encryptedEnvelopeJson = rawText,
+                createdAtMillis = meta.createdAtMillis,
+                entryCount = meta.entryCount,
+                needsPassphrase = true
+            )
+            return
+        }
+        viewModelScope.launch {
+            runCatching { repository.importJson(rawText) }
                 .onSuccess { count ->
                     _statusMessage.value = if (count == 1) {
                         "Restored 1 entry"
@@ -336,14 +826,23 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun wipeAllData() {
         viewModelScope.launch {
+            BackupScheduler.syncSchedule(
+                context = getApplication(),
+                enabled = false,
+                hasPassphrase = false,
+                frequency = BackupFrequency.MANUAL,
+                wifiOnly = true
+            )
             repository.wipeAllDataAndDestroyKey()
             val today = CycleDate.today()
             _today.value = today
             _selectedDate.value = today
             _visibleMonth.value = today.firstOfMonth()
             _editorDate.value = null
+            _showSetupScreen.value = false
             _isLocked.value = false
             _pinError.value = null
+            _restorePrompt.value = null
             _selectedTab.value = MoonPhaseTab.TODAY
             _statusMessage.value = "All data cleared"
         }
@@ -353,12 +852,22 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val tab: MoonPhaseTab,
         val selectedDate: CycleDate,
         val visibleMonth: CycleDate,
-        val editorDate: CycleDate?
+        val editorDate: CycleDate?,
+        val showSetupScreen: Boolean
     )
 
-    private data class SecuritySlice(
+    private data class BackupSlice(
+        val isBusy: Boolean,
+        val restorePrompt: RestorePromptState?,
+        val consentIntent: PendingIntent?,
+        val showPassphraseDialog: Boolean,
+        val showGoogleSetupDialog: Boolean
+    )
+
+    private data class SecurityAndBackupSlice(
         val locked: Boolean?,
         val pinError: String?,
-        val statusMessage: String?
+        val statusMessage: String?,
+        val backup: BackupSlice
     )
 }

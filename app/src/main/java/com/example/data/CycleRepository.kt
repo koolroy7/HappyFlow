@@ -1,5 +1,6 @@
 package com.example.data
 
+import com.example.backup.BackupCrypto
 import com.example.data.db.DailyLogDao
 import com.example.data.db.DailyLogEntity
 import com.example.domain.CycleConfig
@@ -86,13 +87,16 @@ class CycleRepository(
             saveLog(nextLog)
         }
 
-    suspend fun exportJson(config: CycleConfig): String = withContext(Dispatchers.Default) {
+    suspend fun exportJson(config: CycleConfig, displayName: String = ""): String = withContext(Dispatchers.Default) {
         val entities = dao.getAllOnce()
         val logs = entities.mapNotNull { decryptEntity(it) }
         val root = JSONObject().apply {
             put("app", "MoonPhase")
-            put("schemaVersion", 1)
+            put("schemaVersion", 2)
             put("exportedAtMillis", System.currentTimeMillis())
+            if (displayName.isNotBlank()) {
+                put("displayName", displayName.trim().take(32))
+            }
             put("cycleConfig", JSONObject().apply {
                 put("defaultCycleLength", config.defaultCycleLength)
                 put("defaultPeriodLength", config.defaultPeriodLength)
@@ -119,10 +123,29 @@ class CycleRepository(
         root.toString(2)
     }
 
+    suspend fun exportEncryptedBackup(
+        config: CycleConfig,
+        displayName: String,
+        passphrase: String
+    ): Pair<String, Int> = withContext(Dispatchers.Default) {
+        val count = dao.getAllOnce().size
+        val plaintext = exportJson(config, displayName)
+        val encrypted = BackupCrypto.encryptBackup(
+            plaintextJson = plaintext,
+            passphrase = passphrase,
+            entryCount = count
+        )
+        encrypted to count
+    }
+
     suspend fun importJson(jsonString: String): Int = withContext(Dispatchers.IO) {
         val root = JSONObject(jsonString)
         val logsArray = root.optJSONArray("logs")
             ?: throw IllegalArgumentException("Unrecognized MoonPhase backup format")
+        val restoredName = root.optString("displayName", "").trim()
+        if (restoredName.isNotBlank()) {
+            prefs.setDisplayName(restoredName)
+        }
         val configObj = root.optJSONObject("cycleConfig")
         if (configObj != null) {
             prefs.updateCycleConfig(

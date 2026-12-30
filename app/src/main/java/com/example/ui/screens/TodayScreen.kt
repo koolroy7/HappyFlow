@@ -72,6 +72,7 @@ import com.example.ui.theme.LocalPhaseColors
 fun TodayScreen(
     prediction: CyclePredictionResult,
     discreetHeader: Boolean,
+    displayName: String = "",
     onOpenLogEditor: (CycleDate) -> Unit,
     onQuickPeriodStart: () -> Unit,
     onQuickAddWater: () -> Unit,
@@ -83,6 +84,14 @@ fun TodayScreen(
     val phaseColors = LocalPhaseColors.current
     val today = prediction.today
     val moonInfo = remember(today) { LunarCalculator.phaseFor(today) }
+    val greetingText = remember(displayName, discreetHeader) {
+        if (discreetHeader) {
+            ""
+        } else {
+            val base = timeOfDayGreeting()
+            if (displayName.isNotBlank()) "$base, ${displayName.trim()}" else base
+        }
+    }
     val todayLog = prediction.logsByDate[today]
     val nextCycle = prediction.nextPredictedCycle
 
@@ -119,6 +128,15 @@ fun TodayScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
+                        if (greetingText.isNotEmpty()) {
+                            Text(
+                                text = greetingText,
+                                style = MaterialTheme.typography.labelLarge,
+                                color = cs.primary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
                         Text(
                             text = if (discreetHeader) "MP" else "MoonPhase",
                             style = MaterialTheme.typography.headlineLarge,

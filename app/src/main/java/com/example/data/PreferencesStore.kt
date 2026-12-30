@@ -6,8 +6,10 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.example.backup.BackupFrequency
 import com.example.domain.CycleConfig
 import com.example.ui.theme.AppThemeMode
 import kotlinx.coroutines.flow.Flow
@@ -19,15 +21,28 @@ private val Context.moonPhasePrefs: DataStore<Preferences> by preferencesDataSto
 
 data class AppPreferences(
     val onboardingCompleted: Boolean = false,
+    val displayName: String = "",
     val cycleConfig: CycleConfig = CycleConfig(),
     val themeMode: AppThemeMode = AppThemeMode.SYSTEM,
     val discreetHeader: Boolean = false,
     val screenshotProtection: Boolean = false,
     val autoLockOnBackground: Boolean = true,
     val pinHash: String = "",
-    val pinSalt: String = ""
+    val pinSalt: String = "",
+    val googleAccountEmail: String = "",
+    val backupEnabled: Boolean = false,
+    val backupFrequency: BackupFrequency = BackupFrequency.DAILY,
+    val backupWifiOnly: Boolean = true,
+    val wrappedBackupPassphrase: String = "",
+    val driveBackupFileId: String = "",
+    val lastBackupAtMillis: Long = 0L,
+    val lastBackupEntryCount: Int = 0,
+    val lastBackupStatus: String = "",
+    val dismissedRemoteBackupMillis: Long = 0L
 ) {
     val isPinEnabled: Boolean get() = pinHash.isNotBlank() && pinSalt.isNotBlank()
+    val hasBackupPassphrase: Boolean get() = wrappedBackupPassphrase.isNotBlank()
+    val isGoogleBackupReady: Boolean get() = backupEnabled && hasBackupPassphrase
 }
 
 class PreferencesStore(private val context: Context) {
@@ -37,6 +52,7 @@ class PreferencesStore(private val context: Context) {
         val theme = AppThemeMode.entries.firstOrNull { it.name == themeStr } ?: AppThemeMode.SYSTEM
         AppPreferences(
             onboardingCompleted = prefs[KEY_ONBOARDING_DONE] ?: false,
+            displayName = prefs[KEY_DISPLAY_NAME] ?: "",
             cycleConfig = CycleConfig(
                 defaultCycleLength = (prefs[KEY_DEFAULT_CYCLE] ?: 28).coerceIn(21, 45),
                 defaultPeriodLength = (prefs[KEY_DEFAULT_PERIOD] ?: 5).coerceIn(2, 10),
@@ -47,17 +63,32 @@ class PreferencesStore(private val context: Context) {
             screenshotProtection = prefs[KEY_SCREENSHOT_PROTECT] ?: false,
             autoLockOnBackground = prefs[KEY_AUTO_LOCK] ?: true,
             pinHash = prefs[KEY_PIN_HASH] ?: "",
-            pinSalt = prefs[KEY_PIN_SALT] ?: ""
+            pinSalt = prefs[KEY_PIN_SALT] ?: "",
+            googleAccountEmail = prefs[KEY_GOOGLE_ACCOUNT_EMAIL] ?: "",
+            backupEnabled = prefs[KEY_BACKUP_ENABLED] ?: false,
+            backupFrequency = BackupFrequency.fromName(prefs[KEY_BACKUP_FREQUENCY]),
+            backupWifiOnly = prefs[KEY_BACKUP_WIFI_ONLY] ?: true,
+            wrappedBackupPassphrase = prefs[KEY_BACKUP_PASSPHRASE_CIPHER] ?: "",
+            driveBackupFileId = prefs[KEY_DRIVE_FILE_ID] ?: "",
+            lastBackupAtMillis = prefs[KEY_LAST_BACKUP_AT] ?: 0L,
+            lastBackupEntryCount = prefs[KEY_LAST_BACKUP_COUNT] ?: 0,
+            lastBackupStatus = prefs[KEY_LAST_BACKUP_STATUS] ?: "",
+            dismissedRemoteBackupMillis = prefs[KEY_DISMISSED_REMOTE_BACKUP_AT] ?: 0L
         )
     }
 
-    suspend fun completeOnboarding(cycleConfig: CycleConfig) {
+    suspend fun completeOnboarding(cycleConfig: CycleConfig, displayName: String = "") {
         context.moonPhasePrefs.edit {
             it[KEY_ONBOARDING_DONE] = true
+            it[KEY_DISPLAY_NAME] = displayName.trim().take(32)
             it[KEY_DEFAULT_CYCLE] = cycleConfig.defaultCycleLength.coerceIn(21, 45)
             it[KEY_DEFAULT_PERIOD] = cycleConfig.defaultPeriodLength.coerceIn(2, 10)
             it[KEY_LUTEAL_PHASE] = cycleConfig.lutealPhaseLength.coerceIn(10, 16)
         }
+    }
+
+    suspend fun setDisplayName(name: String) {
+        context.moonPhasePrefs.edit { it[KEY_DISPLAY_NAME] = name.trim().take(32) }
     }
 
     suspend fun updateCycleConfig(config: CycleConfig) {
@@ -98,12 +129,59 @@ class PreferencesStore(private val context: Context) {
         }
     }
 
+    suspend fun setGoogleBackupConnected(email: String, enabled: Boolean = true) {
+        context.moonPhasePrefs.edit {
+            it[KEY_GOOGLE_ACCOUNT_EMAIL] = email.trim()
+            it[KEY_BACKUP_ENABLED] = enabled
+        }
+    }
+
+    suspend fun disconnectGoogleBackup() {
+        context.moonPhasePrefs.edit {
+            it[KEY_BACKUP_ENABLED] = false
+            it.remove(KEY_GOOGLE_ACCOUNT_EMAIL)
+            it.remove(KEY_DRIVE_FILE_ID)
+            it.remove(KEY_BACKUP_PASSPHRASE_CIPHER)
+            it[KEY_LAST_BACKUP_STATUS] = "Disconnected"
+        }
+    }
+
+    suspend fun setBackupFrequency(frequency: BackupFrequency) {
+        context.moonPhasePrefs.edit { it[KEY_BACKUP_FREQUENCY] = frequency.name }
+    }
+
+    suspend fun setBackupWifiOnly(wifiOnly: Boolean) {
+        context.moonPhasePrefs.edit { it[KEY_BACKUP_WIFI_ONLY] = wifiOnly }
+    }
+
+    suspend fun saveWrappedBackupPassphrase(cipherBase64: String) {
+        context.moonPhasePrefs.edit { it[KEY_BACKUP_PASSPHRASE_CIPHER] = cipherBase64 }
+    }
+
+    suspend fun recordBackupSuccess(fileId: String, timestampMillis: Long, entryCount: Int) {
+        context.moonPhasePrefs.edit {
+            it[KEY_DRIVE_FILE_ID] = fileId
+            it[KEY_LAST_BACKUP_AT] = timestampMillis
+            it[KEY_LAST_BACKUP_COUNT] = entryCount
+            it[KEY_LAST_BACKUP_STATUS] = "Backed up securely"
+        }
+    }
+
+    suspend fun recordBackupStatus(status: String) {
+        context.moonPhasePrefs.edit { it[KEY_LAST_BACKUP_STATUS] = status }
+    }
+
+    suspend fun setDismissedRemoteBackupMillis(timestampMillis: Long) {
+        context.moonPhasePrefs.edit { it[KEY_DISMISSED_REMOTE_BACKUP_AT] = timestampMillis }
+    }
+
     suspend fun clearAll() {
         context.moonPhasePrefs.edit { it.clear() }
     }
 
     companion object {
         private val KEY_ONBOARDING_DONE = booleanPreferencesKey("onboarding_done")
+        private val KEY_DISPLAY_NAME = stringPreferencesKey("display_name")
         private val KEY_DEFAULT_CYCLE = intPreferencesKey("default_cycle_length")
         private val KEY_DEFAULT_PERIOD = intPreferencesKey("default_period_length")
         private val KEY_LUTEAL_PHASE = intPreferencesKey("luteal_phase_length")
@@ -113,5 +191,15 @@ class PreferencesStore(private val context: Context) {
         private val KEY_AUTO_LOCK = booleanPreferencesKey("auto_lock_bg")
         private val KEY_PIN_HASH = stringPreferencesKey("vault_pin_hash")
         private val KEY_PIN_SALT = stringPreferencesKey("vault_pin_salt")
+        private val KEY_GOOGLE_ACCOUNT_EMAIL = stringPreferencesKey("google_account_email")
+        private val KEY_BACKUP_ENABLED = booleanPreferencesKey("google_backup_enabled")
+        private val KEY_BACKUP_FREQUENCY = stringPreferencesKey("google_backup_frequency")
+        private val KEY_BACKUP_WIFI_ONLY = booleanPreferencesKey("google_backup_wifi_only")
+        private val KEY_BACKUP_PASSPHRASE_CIPHER = stringPreferencesKey("google_backup_passphrase_cipher")
+        private val KEY_DRIVE_FILE_ID = stringPreferencesKey("google_drive_file_id")
+        private val KEY_LAST_BACKUP_AT = longPreferencesKey("google_last_backup_at")
+        private val KEY_LAST_BACKUP_COUNT = intPreferencesKey("google_last_backup_count")
+        private val KEY_LAST_BACKUP_STATUS = stringPreferencesKey("google_last_backup_status")
+        private val KEY_DISMISSED_REMOTE_BACKUP_AT = longPreferencesKey("dismissed_remote_backup_at")
     }
 }

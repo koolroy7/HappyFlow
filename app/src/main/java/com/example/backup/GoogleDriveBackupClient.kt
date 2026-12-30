@@ -1,0 +1,318 @@
+package com.example.backup
+
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import com.google.android.gms.auth.api.identity.AuthorizationRequest
+import com.google.android.gms.auth.api.identity.AuthorizationResult
+import com.google.android.gms.auth.api.identity.Identity
+import com.google.android.gms.common.api.Scope
+import com.google.android.gms.tasks.Task
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.BufferedOutputStream
+import java.net.HttpURLConnection
+import java.net.URL
+import java.net.URLEncoder
+import java.nio.charset.StandardCharsets
+import java.text.SimpleDateFormat
+import java.util.Locale
+import java.util.TimeZone
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
+
+sealed interface DriveAuthOutcome {
+    data class Authorized(val accessToken: String, val accountEmail: String?) : DriveAuthOutcome
+    data class NeedsConsent(val pendingIntent: PendingIntent) : DriveAuthOutcome
+    data class NeedsConsoleSetup(val rawMessage: String) : DriveAuthOutcome
+    data class Error(val message: String) : DriveAuthOutcome
+}
+
+/**
+ * Handles Google Play Services OAuth authorization for the hidden appDataFolder scope
+ * and encrypted file sync over the Google Drive v3 REST API.
+ *
+ * All uploaded files are already encrypted client-side with [BackupCrypto] (AES-256-GCM).
+ * Requires the app package name + signing SHA-1 to be registered in Google Cloud Console
+ * with the Google Drive API enabled (no client secret or google-services.json embedded).
+ */
+class GoogleDriveBackupClient(private val context: Context) {
+
+    private val authClient get() = Identity.getAuthorizationClient(context)
+
+    suspend fun authorize(): DriveAuthOutcome = withContext(Dispatchers.IO) {
+        runCatching {
+            val request = AuthorizationRequest.builder()
+                .setRequestedScopes(listOf(Scope(DRIVE_APPDATA_SCOPE)))
+                .build()
+            val result = authClient.authorize(request).awaitResult()
+            mapAuthResult(result)
+        }.getOrElse { error ->
+            classifyAuthError(error)
+        }
+    }
+
+    fun handleAuthorizationIntent(data: Intent?): DriveAuthOutcome {
+        return runCatching {
+            val result = authClient.getAuthorizationResultFromIntent(data)
+            mapAuthResult(result)
+        }.getOrElse { error ->
+            classifyAuthError(error)
+        }
+    }
+
+    private fun classifyAuthError(error: Throwable): DriveAuthOutcome {
+        val raw = error.localizedMessage.orEmpty()
+        val isUnregistered = raw.contains("UNREGISTERED_ON_API_CONSOLE", ignoreCase = true) ||
+            raw.contains("DEVELOPER_ERROR", ignoreCase = true) ||
+            raw.contains("status=10", ignoreCase = true) ||
+            raw.contains("10:", ignoreCase = true)
+        return if (isUnregistered) {
+            DriveAuthOutcome.NeedsConsoleSetup(raw)
+        } else {
+            DriveAuthOutcome.Error(
+                raw.ifBlank { "Google Account authorization unavailable on this device." }
+            )
+        }
+    }
+
+    private fun mapAuthResult(result: AuthorizationResult): DriveAuthOutcome {
+        if (result.hasResolution()) {
+            val pending = result.pendingIntent
+                ?: return DriveAuthOutcome.Error("Missing Google consent prompt.")
+            return DriveAuthOutcome.NeedsConsent(pending)
+        }
+        val token = result.accessToken
+        if (token.isNullOrBlank()) {
+            return DriveAuthOutcome.Error("Could not obtain Google Drive backup permission.")
+        }
+        return DriveAuthOutcome.Authorized(
+            accessToken = token,
+            accountEmail = result.toGoogleSignInAccount()?.email
+        )
+    }
+
+    /**
+     * Fetches the signed-in Google account email via Drive v3 about endpoint because
+     * Identity.getAuthorizationClient() does not always populate toGoogleSignInAccount().
+     */
+    suspend fun fetchAccountEmail(accessToken: String): String? = withContext(Dispatchers.IO) {
+        runCatching {
+            val endpoint = "$DRIVE_API_BASE/about?fields=user(emailAddress,displayName)"
+            val conn = openAuthorizedConnection(endpoint, "GET", accessToken)
+            try {
+                if (conn.responseCode !in 200..299) return@withContext null
+                val body = conn.inputStream.bufferedReader(StandardCharsets.UTF_8).readText()
+                JSONObject(body).optJSONObject("user")?.optString("emailAddress")
+                    ?.takeIf { it.isNotBlank() }
+            } finally {
+                conn.disconnect()
+            }
+        }.getOrNull()
+    }
+
+    suspend fun findLatestBackup(accessToken: String): RemoteBackupInfo? = withContext(Dispatchers.IO) {
+        val query = URLEncoder.encode("name='$BACKUP_FILE_NAME' and trashed=false", "UTF-8")
+        val endpoint = "$DRIVE_API_BASE/files?spaces=appDataFolder&q=$query&orderBy=modifiedTime%20desc&fields=files(id,name,modifiedTime,size)&pageSize=5"
+        val conn = openAuthorizedConnection(endpoint, "GET", accessToken)
+        try {
+            val code = conn.responseCode
+            if (code !in 200..299) {
+                throw IllegalStateException(readErrorMessage(conn, "Could not check Google backup ($code)"))
+            }
+            val body = conn.inputStream.bufferedReader(StandardCharsets.UTF_8).readText()
+            val files = JSONObject(body).optJSONArray("files") ?: return@withContext null
+            if (files.length() == 0) return@withContext null
+            val fileObj = files.getJSONObject(0)
+            RemoteBackupInfo(
+                fileId = fileObj.getString("id"),
+                name = fileObj.optString("name", BACKUP_FILE_NAME),
+                modifiedAtMillis = parseIsoTimestamp(fileObj.optString("modifiedTime")),
+                sizeBytes = fileObj.optString("size").toLongOrNull() ?: 0L
+            )
+        } finally {
+            conn.disconnect()
+        }
+    }
+
+    suspend fun downloadBackup(accessToken: String, fileId: String): String = withContext(Dispatchers.IO) {
+        val endpoint = "$DRIVE_API_BASE/files/${URLEncoder.encode(fileId, "UTF-8")}?alt=media"
+        val conn = openAuthorizedConnection(endpoint, "GET", accessToken)
+        try {
+            val code = conn.responseCode
+            if (code !in 200..299) {
+                throw IllegalStateException(readErrorMessage(conn, "Could not download backup ($code)"))
+            }
+            conn.inputStream.bufferedReader(StandardCharsets.UTF_8).readText()
+        } finally {
+            conn.disconnect()
+        }
+    }
+
+    /**
+     * Uploads the latest encrypted backup envelope. If [existingFileId] is provided (or an
+     * existing backup file is discovered), it updates that file in place instead of creating duplicates.
+     */
+    suspend fun uploadBackup(
+        accessToken: String,
+        encryptedEnvelopeJson: String,
+        existingFileId: String? = null
+    ): RemoteBackupInfo = withContext(Dispatchers.IO) {
+        val targetFileId = existingFileId ?: findLatestBackup(accessToken)?.fileId
+        val payloadBytes = encryptedEnvelopeJson.toByteArray(StandardCharsets.UTF_8)
+
+        if (!targetFileId.isNullOrBlank()) {
+            val endpoint = "$DRIVE_UPLOAD_BASE/files/${URLEncoder.encode(targetFileId, "UTF-8")}?uploadType=media&fields=id,name,modifiedTime,size"
+            val conn = openAuthorizedConnection(endpoint, "PATCH", accessToken).apply {
+                doOutput = true
+                setRequestProperty("Content-Type", "application/json; charset=UTF-8")
+                setFixedLengthStreamingMode(payloadBytes.size)
+            }
+            try {
+                BufferedOutputStream(conn.outputStream).use { it.write(payloadBytes) }
+                val code = conn.responseCode
+                if (code == 404) {
+                    conn.disconnect()
+                    return@withContext createBackupFile(accessToken, payloadBytes)
+                }
+                if (code !in 200..299) {
+                    throw IllegalStateException(readErrorMessage(conn, "Could not update Google backup ($code)"))
+                }
+                val body = conn.inputStream.bufferedReader(StandardCharsets.UTF_8).readText()
+                parseRemoteFileResponse(body, payloadBytes.size.toLong())
+            } finally {
+                conn.disconnect()
+            }
+        } else {
+            createBackupFile(accessToken, payloadBytes)
+        }
+    }
+
+    private fun createBackupFile(accessToken: String, payloadBytes: ByteArray): RemoteBackupInfo {
+        val boundary = "MoonPhaseBoundary${System.currentTimeMillis()}"
+        val metadataJson = JSONObject().apply {
+            put("name", BACKUP_FILE_NAME)
+            put("parents", JSONArray().put("appDataFolder"))
+            put("mimeType", "application/json")
+        }.toString()
+
+        val prefix = buildString {
+            append("--").append(boundary).append("\r\n")
+            append("Content-Type: application/json; charset=UTF-8\r\n\r\n")
+            append(metadataJson).append("\r\n")
+            append("--").append(boundary).append("\r\n")
+            append("Content-Type: application/json; charset=UTF-8\r\n\r\n")
+        }.toByteArray(StandardCharsets.UTF_8)
+        val suffix = "\r\n--$boundary--\r\n".toByteArray(StandardCharsets.UTF_8)
+        val totalLen = prefix.size + payloadBytes.size + suffix.size
+
+        val endpoint = "$DRIVE_UPLOAD_BASE/files?uploadType=multipart&fields=id,name,modifiedTime,size"
+        val conn = openAuthorizedConnection(endpoint, "POST", accessToken).apply {
+            doOutput = true
+            setRequestProperty("Content-Type", "multipart/related; boundary=$boundary")
+            setFixedLengthStreamingMode(totalLen)
+        }
+        return try {
+            BufferedOutputStream(conn.outputStream).use { out ->
+                out.write(prefix)
+                out.write(payloadBytes)
+                out.write(suffix)
+            }
+            val code = conn.responseCode
+            if (code !in 200..299) {
+                throw IllegalStateException(readErrorMessage(conn, "Could not create Google backup ($code)"))
+            }
+            val body = conn.inputStream.bufferedReader(StandardCharsets.UTF_8).readText()
+            parseRemoteFileResponse(body, payloadBytes.size.toLong())
+        } finally {
+            conn.disconnect()
+        }
+    }
+
+    suspend fun deleteBackup(accessToken: String, fileId: String) = withContext(Dispatchers.IO) {
+        val endpoint = "$DRIVE_API_BASE/files/${URLEncoder.encode(fileId, "UTF-8")}"
+        val conn = openAuthorizedConnection(endpoint, "DELETE", accessToken)
+        try {
+            val code = conn.responseCode
+            if (code !in 200..299 && code != 404) {
+                throw IllegalStateException(readErrorMessage(conn, "Could not delete backup ($code)"))
+            }
+        } finally {
+            conn.disconnect()
+        }
+    }
+
+    private fun parseRemoteFileResponse(body: String, fallbackSize: Long): RemoteBackupInfo {
+        val obj = JSONObject(body)
+        return RemoteBackupInfo(
+            fileId = obj.getString("id"),
+            name = obj.optString("name", BACKUP_FILE_NAME),
+            modifiedAtMillis = parseIsoTimestamp(obj.optString("modifiedTime"))
+                .takeIf { it > 0L } ?: System.currentTimeMillis(),
+            sizeBytes = obj.optString("size").toLongOrNull() ?: fallbackSize
+        )
+    }
+
+    private fun openAuthorizedConnection(
+        endpoint: String,
+        method: String,
+        accessToken: String
+    ): HttpURLConnection {
+        return (URL(endpoint).openConnection() as HttpURLConnection).apply {
+            requestMethod = method
+            connectTimeout = 15_000
+            readTimeout = 20_000
+            setRequestProperty("Authorization", "Bearer $accessToken")
+            setRequestProperty("Accept", "application/json")
+        }
+    }
+
+    private fun readErrorMessage(conn: HttpURLConnection, fallback: String): String {
+        val errorBody = runCatching {
+            conn.errorStream?.bufferedReader(StandardCharsets.UTF_8)?.readText()
+        }.getOrNull()
+        if (errorBody.isNullOrBlank()) return fallback
+        return runCatching {
+            JSONObject(errorBody).optJSONObject("error")?.optString("message")?.takeIf { it.isNotBlank() }
+        }.getOrNull() ?: fallback
+    }
+
+    private fun parseIsoTimestamp(raw: String): Long {
+        if (raw.isBlank()) return 0L
+        val patterns = listOf(
+            "yyyy-MM-dd'T'HH:mm:ss.SSS'Z'",
+            "yyyy-MM-dd'T'HH:mm:ss'Z'"
+        )
+        for (pattern in patterns) {
+            val parsed = runCatching {
+                SimpleDateFormat(pattern, Locale.US).apply {
+                    timeZone = TimeZone.getTimeZone("UTC")
+                }.parse(raw)?.time
+            }.getOrNull()
+            if (parsed != null) return parsed
+        }
+        return 0L
+    }
+
+    private suspend fun <T> Task<T>.awaitResult(): T = suspendCancellableCoroutine { cont ->
+        addOnSuccessListener { value ->
+            if (cont.isActive) cont.resume(value)
+        }
+        addOnFailureListener { exc ->
+            if (cont.isActive) cont.resumeWithException(exc)
+        }
+        addOnCanceledListener {
+            cont.cancel()
+        }
+    }
+
+    companion object {
+        const val DRIVE_APPDATA_SCOPE = "https://www.googleapis.com/auth/drive.appdata"
+        const val BACKUP_FILE_NAME = "moonphase-backup.enc.json"
+        private const val DRIVE_API_BASE = "https://www.googleapis.com/drive/v3"
+        private const val DRIVE_UPLOAD_BASE = "https://www.googleapis.com/upload/drive/v3"
+    }
+}

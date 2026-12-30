@@ -2,7 +2,10 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
-    <!-- Zero network permissions: MoonPhase operates 100% offline with local encryption. -->
+    <!-- Network permissions are used exclusively for opt-in, end-to-end encrypted
+         Google Drive appDataFolder backups. No analytics, ads, or third-party servers. -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
 
     <application
         android:allowBackup="false"

@@ -23,9 +23,12 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.CalendarMonth
+import androidx.compose.material.icons.rounded.CloudDone
 import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.WifiOff
@@ -36,6 +39,8 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -63,11 +68,16 @@ import com.example.ui.theme.LocalPhaseColors
 
 @Composable
 fun OnboardingScreen(
-    onComplete: (lastPeriodStart: CycleDate?, cycleLength: Int, periodLength: Int, lutealLength: Int) -> Unit
+    initialName: String = "",
+    googleAccountEmail: String = "",
+    onBack: (() -> Unit)? = null,
+    onConnectGoogleBackup: () -> Unit = {},
+    onComplete: (displayName: String, lastPeriodStart: CycleDate?, cycleLength: Int, periodLength: Int, lutealLength: Int) -> Unit
 ) {
     val cs = MaterialTheme.colorScheme
     val verified = LocalPhaseColors.current.verified
     val today = remember { CycleDate.today() }
+    var displayName by remember { mutableStateOf(initialName) }
     var lastPeriodStart by remember { mutableStateOf<CycleDate?>(today.minusDays(12)) }
     var cycleLength by remember { mutableIntStateOf(28) }
     var periodLength by remember { mutableIntStateOf(5) }
@@ -112,6 +122,21 @@ fun OnboardingScreen(
                             )
                         )
                 )
+                if (onBack != null) {
+                    IconButton(
+                        onClick = onBack,
+                        modifier = Modifier
+                            .align(Alignment.TopStart)
+                            .statusBarsPadding()
+                            .padding(8.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                            contentDescription = stringResource(id = R.string.cd_back),
+                            tint = Color.White
+                        )
+                    }
+                }
                 Column(
                     modifier = Modifier
                         .align(Alignment.BottomStart)
@@ -119,13 +144,13 @@ fun OnboardingScreen(
                         .padding(horizontal = 24.dp, vertical = 14.dp)
                 ) {
                     Text(
-                        text = "MoonPhase",
+                        text = "Personalize MoonPhase",
                         style = MaterialTheme.typography.displayMedium,
                         color = cs.onBackground
                     )
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
-                        text = "Your cozy, private moon-cat cycle companion",
+                        text = "Just a few quick details so your greetings & forecasts feel like yours.",
                         style = MaterialTheme.typography.bodyLarge,
                         color = cs.onSurfaceVariant
                     )
@@ -136,7 +161,7 @@ fun OnboardingScreen(
                 modifier = Modifier.padding(horizontal = 20.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
-                // Privacy Promises Card
+                // Optional Display Name Card
                 Card(
                     shape = MaterialTheme.shapes.large,
                     colors = CardDefaults.cardColors(containerColor = cs.surface),
@@ -147,26 +172,55 @@ fun OnboardingScreen(
                 ) {
                     Column(
                         modifier = Modifier.padding(18.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Text(
+                            text = "How should we greet you?",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = cs.onSurface
+                        )
+                        OutlinedTextField(
+                            value = displayName,
+                            onValueChange = { if (it.length <= 32) displayName = it },
+                            leadingIcon = { Icon(Icons.Rounded.Person, contentDescription = null) },
+                            label = { Text("First name or nickname (optional)") },
+                            singleLine = true,
+                            shape = RoundedCornerShape(16.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                }
+
+                // Optional Encrypted Google Backup Card
+                Card(
+                    shape = MaterialTheme.shapes.large,
+                    colors = CardDefaults.cardColors(containerColor = cs.surface),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .border(1.dp, cs.outlineVariant.copy(alpha = 0.7f), MaterialTheme.shapes.large)
+                ) {
+                    Column(
+                        modifier = Modifier.padding(18.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         PrivacyPointRow(
-                            icon = Icons.Rounded.Lock,
+                            icon = Icons.Rounded.CloudDone,
                             tint = verified,
-                            title = "Kept Private on Your Phone",
-                            desc = "Your flow, moods, symptoms, and notes stay tucked safely on this device."
+                            title = "Encrypted Google Backup (Optional)",
+                            desc = if (googleAccountEmail.isNotBlank()) {
+                                "Connected to $googleAccountEmail. You can set backup frequency in Privacy anytime."
+                            } else {
+                                "Back up your encrypted logs to your own Google account. You control the schedule and passphrase."
+                            }
                         )
-                        PrivacyPointRow(
-                            icon = Icons.Rounded.WifiOff,
-                            tint = cs.secondary,
-                            title = "Always Offline",
-                            desc = "No accounts, no cloud, and nothing ever shared with anyone."
-                        )
-                        PrivacyPointRow(
-                            icon = Icons.Rounded.Shield,
-                            tint = ChampagneGold,
-                            title = "Cozy PIN Lock",
-                            desc = "Set a 4-digit PIN anytime so only you can open MoonPhase."
-                        )
+                        OutlinedButton(
+                            onClick = onConnectGoogleBackup,
+                            shape = RoundedCornerShape(50),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(if (googleAccountEmail.isNotBlank()) "Check for Existing Backup" else "Connect Google Account")
+                        }
                     }
                 }
 
@@ -315,7 +369,7 @@ fun OnboardingScreen(
                 }
 
                 Button(
-                    onClick = { onComplete(lastPeriodStart, cycleLength, periodLength, lutealLength) },
+                    onClick = { onComplete(displayName, lastPeriodStart, cycleLength, periodLength, lutealLength) },
                     shape = RoundedCornerShape(50),
                     colors = ButtonDefaults.buttonColors(containerColor = cs.primary),
                     modifier = Modifier
@@ -332,7 +386,7 @@ fun OnboardingScreen(
                 }
 
                 TextButton(
-                    onClick = { onComplete(null, cycleLength, periodLength, lutealLength) },
+                    onClick = { onComplete(displayName, null, cycleLength, periodLength, lutealLength) },
                     modifier = Modifier
                         .align(Alignment.CenterHorizontally)
                         .testTag("onboarding_skip_button")

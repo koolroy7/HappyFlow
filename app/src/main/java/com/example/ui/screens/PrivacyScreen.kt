@@ -21,11 +21,16 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.CloudDone
+import androidx.compose.material.icons.rounded.CloudUpload
 import androidx.compose.material.icons.rounded.DeleteForever
 import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.LockOpen
 import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.Restore
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.Upload
 import androidx.compose.material3.AlertDialog
@@ -33,6 +38,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -58,9 +64,12 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
+import com.example.backup.BackupFrequency
 import com.example.data.AppPreferences
+import com.example.ui.components.formatBackupTimestamp
 import com.example.ui.theme.AppThemeMode
 import com.example.ui.theme.LocalPhaseColors
 import com.example.ui.theme.MoonlitRosePrimary
@@ -71,6 +80,15 @@ import com.example.ui.theme.WarmMoonlight
 fun PrivacyScreen(
     preferences: AppPreferences,
     totalSavedDays: Int,
+    isBackupBusy: Boolean,
+    onSetDisplayName: (String) -> Unit,
+    onConnectGoogleBackup: () -> Unit,
+    onDisconnectGoogleBackup: () -> Unit,
+    onBackUpNow: () -> Unit,
+    onCheckRestoreNow: () -> Unit,
+    onSetBackupPassphraseClick: () -> Unit,
+    onSetBackupFrequency: (BackupFrequency) -> Unit,
+    onSetBackupWifiOnly: (Boolean) -> Unit,
     onSetPin: (String) -> Unit,
     onRemovePin: () -> Unit,
     onLockNow: () -> Unit,
@@ -88,6 +106,7 @@ fun PrivacyScreen(
     val verified = LocalPhaseColors.current.verified
     var showSetPinDialog by remember { mutableStateOf(false) }
     var showWipeConfirm by remember { mutableStateOf(false) }
+    var showNameDialog by remember { mutableStateOf(false) }
 
     Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         LazyColumn(
@@ -150,7 +169,7 @@ fun PrivacyScreen(
                                     .padding(horizontal = 10.dp, vertical = 4.dp)
                             ) {
                                 Text(
-                                    text = "Offline Only",
+                                    text = if (preferences.backupEnabled) "Encrypted + Drive Backup" else "Device Only",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MoonlitRosePrimary,
                                     fontWeight = FontWeight.SemiBold
@@ -162,10 +181,190 @@ fun PrivacyScreen(
                                 color = WarmMoonlight
                             )
                             Text(
-                                text = "Your $totalSavedDays saved day${if (totalSavedDays == 1) "" else "s"} stay curled up safely on your phone—never uploaded, never shared.",
+                                text = "Your $totalSavedDays saved day${if (totalSavedDays == 1) "" else "s"} are encrypted with AES-256-GCM. Google backup is strictly opt-in and locked with your own passphrase.",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = WarmMoonlight.copy(alpha = 0.84f)
                             )
+                        }
+                    }
+                }
+            }
+
+            // Encrypted Google Account Backup Card
+            item {
+                Card(
+                    shape = MaterialTheme.shapes.large,
+                    colors = CardDefaults.cardColors(containerColor = cs.surface),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .border(1.dp, cs.outlineVariant.copy(alpha = 0.65f), MaterialTheme.shapes.large)
+                ) {
+                    Column(
+                        modifier = Modifier.padding(18.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.CloudDone,
+                                    contentDescription = null,
+                                    tint = if (preferences.backupEnabled) verified else cs.primary,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Text(
+                                    "Google Account Backup",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = cs.onSurface
+                                )
+                            }
+                            if (isBackupBusy) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(18.dp),
+                                    strokeWidth = 2.dp,
+                                    color = cs.primary
+                                )
+                            }
+                        }
+
+                        Text(
+                            text = if (preferences.backupEnabled) {
+                                "Connected: ${preferences.googleAccountEmail.ifBlank { "Google Account" }}\n" +
+                                    "Last backup: ${formatBackupTimestamp(preferences.lastBackupAtMillis)}" +
+                                    if (preferences.lastBackupEntryCount > 0) " (${preferences.lastBackupEntryCount} days)" else ""
+                            } else {
+                                "Save an end-to-end encrypted copy of your logs to your hidden Google Drive app folder. Only your passphrase can decrypt it."
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = cs.onSurfaceVariant
+                        )
+
+                        if (preferences.lastBackupStatus.isNotBlank() && preferences.backupEnabled) {
+                            Text(
+                                text = preferences.lastBackupStatus,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (preferences.lastBackupStatus.contains("fail", true) ||
+                                    preferences.lastBackupStatus.contains("need", true)
+                                ) cs.error else verified
+                            )
+                        }
+
+                        if (!preferences.backupEnabled) {
+                            Button(
+                                onClick = onConnectGoogleBackup,
+                                enabled = !isBackupBusy,
+                                shape = RoundedCornerShape(50),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(48.dp)
+                                    .testTag("privacy_connect_google_button")
+                            ) {
+                                Icon(Icons.Rounded.CloudUpload, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text("Connect Google Account")
+                            }
+                        } else {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Button(
+                                    onClick = onBackUpNow,
+                                    enabled = !isBackupBusy,
+                                    shape = RoundedCornerShape(50),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(48.dp)
+                                        .testTag("privacy_backup_now_button")
+                                ) {
+                                    Icon(Icons.Rounded.CloudUpload, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text("Back Up Now", maxLines = 1)
+                                }
+                                OutlinedButton(
+                                    onClick = onCheckRestoreNow,
+                                    enabled = !isBackupBusy,
+                                    shape = RoundedCornerShape(50),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(48.dp)
+                                        .testTag("privacy_restore_google_button")
+                                ) {
+                                    Icon(Icons.Rounded.Restore, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text("Restore", maxLines = 1)
+                                }
+                            }
+
+                            OutlinedButton(
+                                onClick = onSetBackupPassphraseClick,
+                                shape = RoundedCornerShape(50),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(46.dp)
+                            ) {
+                                Icon(Icons.Rounded.Key, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    if (preferences.hasBackupPassphrase) "Change Backup Passphrase" else "Set Encryption Passphrase"
+                                )
+                            }
+
+                            HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.4f))
+
+                            Text("Backup frequency", style = MaterialTheme.typography.titleSmall, color = cs.onSurface)
+                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    listOf(BackupFrequency.MANUAL, BackupFrequency.ON_CHANGE).forEach { freq ->
+                                        FrequencyChip(
+                                            label = freq.label,
+                                            selected = preferences.backupFrequency == freq,
+                                            onClick = { onSetBackupFrequency(freq) },
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                    }
+                                }
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    listOf(BackupFrequency.DAILY, BackupFrequency.WEEKLY).forEach { freq ->
+                                        FrequencyChip(
+                                            label = freq.label,
+                                            selected = preferences.backupFrequency == freq,
+                                            onClick = { onSetBackupFrequency(freq) },
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                    }
+                                }
+                            }
+                            Text(
+                                text = preferences.backupFrequency.description,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = cs.onSurfaceVariant
+                            )
+
+                            SwitchRow(
+                                title = "Back up on Wi-Fi only",
+                                subtitle = "Wait for an unmetered connection for automatic updates",
+                                checked = preferences.backupWifiOnly,
+                                onCheckedChange = onSetBackupWifiOnly
+                            )
+
+                            TextButton(onClick = onDisconnectGoogleBackup) {
+                                Text("Disconnect Google Account", color = cs.error)
+                            }
                         }
                     }
                 }
@@ -266,6 +465,34 @@ fun PrivacyScreen(
                             Text("Comfort & Look", style = MaterialTheme.typography.titleMedium, color = cs.onSurface)
                         }
 
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { showNameDialog = true }
+                                .padding(vertical = 4.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Icon(Icons.Rounded.Person, contentDescription = null, tint = cs.primary, modifier = Modifier.size(18.dp))
+                                Column {
+                                    Text("Greeting name", style = MaterialTheme.typography.titleSmall, color = cs.onSurface)
+                                    Text(
+                                        text = preferences.displayName.ifBlank { "Tap to personalize your greeting" },
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = cs.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                            Text("Edit", style = MaterialTheme.typography.labelLarge, color = cs.primary)
+                        }
+                        HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.4f))
                         SwitchRow(
                             title = "Hide screen previews",
                             subtitle = "Prevent screenshots and hide app switcher preview",
@@ -468,6 +695,63 @@ fun PrivacyScreen(
                     Text("Cancel")
                 }
             }
+        )
+    }
+    if (showNameDialog) {
+        var nameInput by remember { mutableStateOf(preferences.displayName) }
+        AlertDialog(
+            onDismissRequest = { showNameDialog = false },
+            title = { Text("Greeting Name") },
+            text = {
+                OutlinedTextField(
+                    value = nameInput,
+                    onValueChange = { if (it.length <= 32) nameInput = it },
+                    label = { Text("First name or nickname") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        onSetDisplayName(nameInput)
+                        showNameDialog = false
+                    }
+                ) { Text("Save") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showNameDialog = false }) { Text("Cancel") }
+            }
+        )
+    }
+}
+
+@Composable
+private fun FrequencyChip(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val cs = MaterialTheme.colorScheme
+    Box(
+        modifier = modifier
+            .height(44.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .background(if (selected) cs.primaryContainer else cs.surfaceContainerLow)
+            .border(
+                1.dp,
+                if (selected) cs.primary else cs.outlineVariant.copy(alpha = 0.5f),
+                RoundedCornerShape(14.dp)
+            )
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelLarge,
+            color = if (selected) cs.onPrimaryContainer else cs.onSurfaceVariant,
+            maxLines = 1
         )
     }
 }

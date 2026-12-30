@@ -1,5 +1,6 @@
 package com.example
 
+import android.app.Activity
 import android.os.Bundle
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
@@ -7,6 +8,7 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.compose.animation.Crossfade
@@ -63,13 +65,17 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.domain.CycleDate
 import com.example.ui.MainViewModel
 import com.example.ui.MoonPhaseTab
+import com.example.ui.components.BackupPassphraseDialog
+import com.example.ui.components.GoogleBackupSetupDialog
 import com.example.ui.components.LogEditorSheet
+import com.example.ui.components.RestoreBackupPromptDialog
 import com.example.ui.screens.CalendarScreen
 import com.example.ui.screens.InsightsScreen
 import com.example.ui.screens.LockScreen
 import com.example.ui.screens.OnboardingScreen
 import com.example.ui.screens.PrivacyScreen
 import com.example.ui.screens.TodayScreen
+import com.example.ui.screens.WelcomeScreen
 import com.example.ui.theme.MoonPhaseTheme
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -133,14 +139,17 @@ class MainActivity : ComponentActivity() {
                 if (uri != null) {
                     scope.launch {
                         runCatching {
-                            val json = viewModel.buildExportJson()
+                            val (payload, isEncrypted) = viewModel.buildLocalBackupExport()
                             withContext(Dispatchers.IO) {
                                 context.contentResolver.openOutputStream(uri)?.use { out ->
-                                    out.write(json.toByteArray(Charsets.UTF_8))
+                                    out.write(payload.toByteArray(Charsets.UTF_8))
                                 }
                             }
-                        }.onSuccess {
-                            snackbarHostState.showSnackbar("Backup exported locally")
+                            isEncrypted
+                        }.onSuccess { isEncrypted ->
+                            snackbarHostState.showSnackbar(
+                                if (isEncrypted) "Encrypted backup exported locally" else "Backup exported locally"
+                            )
                         }.onFailure {
                             snackbarHostState.showSnackbar("Export failed")
                         }
@@ -173,6 +182,31 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
+            // Google Drive OAuth consent launcher
+            val googleConsentLauncher = rememberLauncherForActivityResult(
+                contract = ActivityResultContracts.StartIntentSenderForResult()
+            ) { result ->
+                if (result.resultCode == Activity.RESULT_CANCELED) {
+                    viewModel.onGoogleConsentCancelled()
+                } else {
+                    viewModel.handleGoogleConsentResult(result.data)
+                }
+            }
+
+            LaunchedEffect(state.pendingConsentIntent) {
+                val pending = state.pendingConsentIntent ?: return@LaunchedEffect
+                viewModel.clearPendingConsentIntent()
+                viewModel.markLaunchingGoogleConsent()
+                googleConsentLauncher.launch(IntentSenderRequest.Builder(pending).build())
+            }
+
+            // Silently check for a newer backup on connected Google Account when unlocked
+            LaunchedEffect(state.isReady, state.isLocked, state.preferences.backupEnabled) {
+                if (state.isReady && !state.isLocked && state.preferences.backupEnabled) {
+                    viewModel.checkForRemoteBackupOnStartup()
+                }
+            }
+
             MoonPhaseTheme(
                 themeMode = state.preferences.themeMode,
                 forceDarkSystemBars = state.isLocked
@@ -198,8 +232,24 @@ class MainActivity : ComponentActivity() {
                         )
                     }
 
+                    !state.preferences.onboardingCompleted && !state.showSetupScreen -> {
+                        WelcomeScreen(
+                            onGetStarted = viewModel::openOnboardingSetup,
+                            onRestoreFromGoogle = viewModel::checkGoogleRestoreNow,
+                            onRestoreFromFile = {
+                                importLauncher.launch(arrayOf("application/json", "text/plain"))
+                            }
+                        )
+                    }
+
                     !state.preferences.onboardingCompleted -> {
-                        OnboardingScreen(onComplete = viewModel::completeOnboarding)
+                        OnboardingScreen(
+                            initialName = state.preferences.displayName,
+                            googleAccountEmail = state.preferences.googleAccountEmail,
+                            onBack = viewModel::backToWelcome,
+                            onConnectGoogleBackup = viewModel::connectGoogleBackup,
+                            onComplete = viewModel::completeOnboarding
+                        )
                     }
 
                     else -> {
@@ -331,6 +381,7 @@ class MainActivity : ComponentActivity() {
                                             MoonPhaseTab.TODAY -> TodayScreen(
                                                 prediction = state.prediction,
                                                 discreetHeader = state.preferences.discreetHeader,
+                                                displayName = state.preferences.displayName,
                                                 onOpenLogEditor = viewModel::openLogEditor,
                                                 onQuickPeriodStart = { viewModel.logQuickPeriodStart(state.prediction.today) },
                                                 onQuickAddWater = { viewModel.incrementWater(state.prediction.today) },
@@ -358,6 +409,15 @@ class MainActivity : ComponentActivity() {
                                             MoonPhaseTab.PRIVACY -> PrivacyScreen(
                                                 preferences = state.preferences,
                                                 totalSavedDays = state.totalSavedDays,
+                                                isBackupBusy = state.isBackupBusy,
+                                                onSetDisplayName = viewModel::setDisplayName,
+                                                onConnectGoogleBackup = viewModel::connectGoogleBackup,
+                                                onDisconnectGoogleBackup = viewModel::disconnectGoogleBackup,
+                                                onBackUpNow = viewModel::backUpToGoogleNow,
+                                                onCheckRestoreNow = viewModel::checkGoogleRestoreNow,
+                                                onSetBackupPassphraseClick = viewModel::openPassphraseDialog,
+                                                onSetBackupFrequency = viewModel::setBackupFrequency,
+                                                onSetBackupWifiOnly = viewModel::setBackupWifiOnly,
                                                 onSetPin = viewModel::setPin,
                                                 onRemovePin = viewModel::removePin,
                                                 onLockNow = viewModel::lockNow,
@@ -367,7 +427,8 @@ class MainActivity : ComponentActivity() {
                                                 onSetThemeMode = viewModel::setThemeMode,
                                                 onUpdateCycleConfig = viewModel::updateCycleConfig,
                                                 onExportBackup = {
-                                                    exportLauncher.launch("moonphase-backup-${CycleDate.today().toIso()}.json")
+                                                    val ext = if (state.preferences.hasBackupPassphrase) "enc.json" else "json"
+                                                    exportLauncher.launch("moonphase-backup-${CycleDate.today().toIso()}.$ext")
                                                 },
                                                 onImportBackup = {
                                                     importLauncher.launch(arrayOf("application/json", "text/plain"))
@@ -392,6 +453,30 @@ class MainActivity : ComponentActivity() {
                             )
                         }
                     }
+                }
+
+                // Shared across Welcome, Onboarding, and main app so restores always prompt explicitly
+                if (state.showGoogleSetupDialog) {
+                    GoogleBackupSetupDialog(
+                        onUseLocalEncryptedBackup = viewModel::useLocalEncryptedBackupFromSetup,
+                        onDismiss = viewModel::closeGoogleSetupDialog
+                    )
+                }
+
+                if (state.showPassphraseDialog) {
+                    BackupPassphraseDialog(
+                        onDismiss = viewModel::closePassphraseDialog,
+                        onConfirm = viewModel::saveBackupPassphrase
+                    )
+                }
+
+                val restorePrompt = state.restorePrompt
+                if (restorePrompt != null) {
+                    RestoreBackupPromptDialog(
+                        state = restorePrompt,
+                        onRestore = viewModel::confirmRestore,
+                        onSkip = viewModel::skipRestorePrompt
+                    )
                 }
             }
         }
