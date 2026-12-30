@@ -1,7 +1,8 @@
 # MoonPhase APK Builds
 
-Direct download: [MoonPhase-v1.3.0.apk](MoonPhase-v1.3.0.apk)
+Direct download for the latest signed release APK built from `main`:
 
-- Version: `1.3.0` (`versionCode 5`)
-- Package: `com.aistudio.moonphase.xqvrmz`
-- SHA-1: `4F:60:2C:0A:BC:BE:AA:C7:7E:73:36:41:10:3A:07:7F:0E:8D:DA:0B`
+- **Latest:** [MoonPhase-v1.3.1.apk](https://github.com/koolroy7/MoonPhase/raw/refs/heads/apk-builds/MoonPhase-v1.3.1.apk)
+  - Size: `4425149` bytes
+  - SHA-256: `d4b004e3f997ef8d87f29921b9b9e1fe5b51991dc5a2c1fa8a41fe6ad7774196`
+- Previous: [MoonPhase-v1.3.0.apk](https://github.com/koolroy7/MoonPhase/raw/refs/heads/apk-builds/MoonPhase-v1.3.0.apk)
