@@ -55,12 +55,13 @@ class EncryptedBackupWorker(
                     if (!email.isNullOrBlank() && email != prefs.googleAccountEmail) {
                         prefsStore.setGoogleBackupConnected(email, enabled = true)
                     }
-                    if (!userInfo?.photoUrl.isNullOrBlank() && userInfo?.photoUrl != prefs.profile.googlePhotoUrl) {
+                    val photoUrl = userInfo?.photoUrl
+                    if (!photoUrl.isNullOrBlank() && photoUrl != prefs.profile.googlePhotoUrl) {
                         val cachedAt = com.example.data.ProfilePhotoStore.downloadGooglePhoto(
                             applicationContext,
-                            userInfo!!.photoUrl!!
+                            photoUrl
                         ) ?: 0L
-                        prefsStore.setGooglePhotoInfo(userInfo.photoUrl!!, cachedAt)
+                        prefsStore.setGooglePhotoInfo(photoUrl, cachedAt)
                     }
                     prefsStore.recordBackupSuccess(
                         fileId = remote.fileId,
@@ -69,8 +70,8 @@ class EncryptedBackupWorker(
                     )
                 }.fold(
                     onSuccess = { Result.success() },
-                    onFailure = { err ->
-                        prefsStore.recordBackupStatus(err.localizedMessage ?: "Backup failed — will retry")
+                    onFailure = {
+                        prefsStore.recordBackupStatus("Backup paused — will try again soon")
                         if (runAttemptCount < 3) Result.retry() else Result.failure()
                     }
                 )
@@ -82,7 +83,7 @@ class EncryptedBackupWorker(
             }
 
             is DriveAuthOutcome.NeedsConsoleSetup -> {
-                prefsStore.recordBackupStatus("Google Cloud OAuth setup required — tap Connect in Privacy")
+                prefsStore.recordBackupStatus("Google backup isn't available yet")
                 Result.failure()
             }
 

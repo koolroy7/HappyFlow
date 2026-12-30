@@ -621,13 +621,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 }
                 is DriveAuthOutcome.NeedsConsoleSetup -> {
                     _isBackupBusy.value = false
-                    prefsStore.recordBackupStatus("Google Cloud OAuth setup required")
+                    prefsStore.recordBackupStatus("Google backup isn't available yet")
                     _showGoogleSetupDialog.value = true
                 }
                 is DriveAuthOutcome.Cancelled -> {
                     _isBackupBusy.value = false
-                    _statusMessage.value = outcome.detail?.let { "Google sign-in cancelled ($it)" }
-                        ?: "Google sign-in cancelled"
+                    _statusMessage.value = "Google sign-in cancelled"
                 }
                 is DriveAuthOutcome.Error -> {
                     _isBackupBusy.value = false
@@ -653,13 +652,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 }
                 is DriveAuthOutcome.NeedsConsoleSetup -> {
                     _isBackupBusy.value = false
-                    prefsStore.recordBackupStatus("Google Cloud OAuth setup required")
+                    prefsStore.recordBackupStatus("Google backup isn't available yet")
                     _showGoogleSetupDialog.value = true
                 }
                 is DriveAuthOutcome.Cancelled -> {
                     _isBackupBusy.value = false
-                    _statusMessage.value = outcome.detail?.let { "Google sign-in cancelled ($it)" }
-                        ?: "Google sign-in cancelled"
+                    _statusMessage.value = "Google sign-in cancelled"
                 }
                 is DriveAuthOutcome.Error -> {
                     _isBackupBusy.value = false
@@ -680,8 +678,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         prefsStore.setGoogleBackupConnected(label, enabled = true)
 
         val prefs = prefsStore.preferences.first()
-        if (prefs.displayName.isBlank() && !userInfo?.displayName.isNullOrBlank()) {
-            prefsStore.setDisplayName(userInfo!!.displayName!!)
+        val googleName = userInfo?.displayName
+        if (prefs.displayName.isBlank() && !googleName.isNullOrBlank()) {
+            prefsStore.setDisplayName(googleName)
         }
         val photoUrl = userInfo?.photoUrl
         if (!photoUrl.isNullOrBlank()) {
@@ -694,10 +693,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 val found = checkDriveForBackup(accessToken, label, alwaysPrompt = true)
                 _isBackupBusy.value = false
                 if (!found) {
-                    val prefs = prefsStore.preferences.first()
-                    if (!prefs.hasBackupPassphrase) {
+                    val currentPrefs = prefsStore.preferences.first()
+                    if (!currentPrefs.hasBackupPassphrase) {
                         _showPassphraseDialog.value = true
-                        _statusMessage.value = "Connected to $label — set a passphrase to encrypt backups"
+                        _statusMessage.value = "Connected to $label — set a passphrase to protect backups"
                     } else {
                         _statusMessage.value = "Connected to $label"
                     }
@@ -734,7 +733,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             }
             val envelopeJson = driveClient.downloadBackup(accessToken, remote.fileId)
             val meta = BackupCrypto.peekMetadata(envelopeJson)
-                ?: throw IllegalArgumentException("Backup file is unreadable or corrupted")
+                ?: throw IllegalArgumentException("This backup file can't be read right now")
             _restorePrompt.value = RestorePromptState(
                 sourceLabel = accountEmail?.takeIf { it.isNotBlank() } ?: "your Google Account",
                 encryptedEnvelopeJson = envelopeJson,
@@ -745,9 +744,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 needsPassphrase = !prefs.hasBackupPassphrase
             )
             true
-        }.getOrElse { err ->
+        }.getOrElse {
             if (alwaysPrompt) {
-                _statusMessage.value = err.localizedMessage ?: "Could not check Google backup"
+                _statusMessage.value = "Couldn't check your Google backup right now"
             }
             false
         }
@@ -785,9 +784,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             )
             count
         }.onSuccess { count ->
-            _statusMessage.value = "Encrypted backup updated ($count day${if (count == 1) "" else "s"})"
-        }.onFailure { err ->
-            val msg = err.localizedMessage ?: "Could not upload Google backup"
+            _statusMessage.value = "Backup updated ($count day${if (count == 1) "" else "s"})"
+        }.onFailure {
+            val msg = "Couldn't update your Google backup right now"
             prefsStore.recordBackupStatus(msg)
             _statusMessage.value = msg
         }
@@ -806,7 +805,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 _restorePrompt.value = prompt.copy(
                     isRestoring = false,
                     needsPassphrase = true,
-                    errorMessage = "Enter your backup passphrase to decrypt."
+                    errorMessage = "Enter your backup passphrase to unlock."
                 )
                 return@launch
             }
@@ -832,15 +831,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 _restorePrompt.value = null
                 _showSetupScreen.value = false
                 _statusMessage.value = if (count == 1) {
-                    "Restored 1 encrypted entry"
+                    "Restored 1 entry"
                 } else {
-                    "Restored $count encrypted entries"
+                    "Restored $count entries"
                 }
-            }.onFailure { err ->
+            }.onFailure {
                 _restorePrompt.value = prompt.copy(
                     isRestoring = false,
                     needsPassphrase = true,
-                    errorMessage = err.localizedMessage ?: "Incorrect passphrase or invalid backup"
+                    errorMessage = "Incorrect passphrase or this backup file can't be opened."
                 )
             }
         }

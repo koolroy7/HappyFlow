@@ -154,7 +154,7 @@ class MainActivity : ComponentActivity() {
                             isEncrypted
                         }.onSuccess { isEncrypted ->
                             snackbarHostState.showSnackbar(
-                                if (isEncrypted) "Encrypted backup exported locally" else "Backup exported locally"
+                                if (isEncrypted) "Protected backup saved" else "Backup saved"
                             )
                         }.onFailure {
                             snackbarHostState.showSnackbar("Export failed")

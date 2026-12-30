@@ -169,7 +169,7 @@ fun PrivacyScreen(
                                     .padding(horizontal = 10.dp, vertical = 4.dp)
                             ) {
                                 Text(
-                                    text = if (preferences.backupEnabled) "Encrypted + Drive Backup" else "Device Only",
+                                    text = if (preferences.backupEnabled) "Backed Up & Private" else "On This Device",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MoonlitRosePrimary,
                                     fontWeight = FontWeight.SemiBold
@@ -181,7 +181,7 @@ fun PrivacyScreen(
                                 color = WarmMoonlight
                             )
                             Text(
-                                text = "Your $totalSavedDays saved day${if (totalSavedDays == 1) "" else "s"} are encrypted with AES-256-GCM. Google backup is strictly opt-in and locked with your own passphrase.",
+                                text = "Your $totalSavedDays saved day${if (totalSavedDays == 1) "" else "s"} stay locked privately on your phone. Google backup is optional and protected with your own passphrase.",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = WarmMoonlight.copy(alpha = 0.84f)
                             )
@@ -241,7 +241,7 @@ fun PrivacyScreen(
                                     "Last backup: ${formatBackupTimestamp(preferences.lastBackupAtMillis)}" +
                                     if (preferences.lastBackupEntryCount > 0) " (${preferences.lastBackupEntryCount} days)" else ""
                             } else {
-                                "Save an end-to-end encrypted copy of your logs to your hidden Google Drive app folder. Only your passphrase can decrypt it."
+                                "Save a private copy of your logs to your Google account. Only your passphrase can open it."
                             },
                             style = MaterialTheme.typography.bodySmall,
                             color = cs.onSurfaceVariant
@@ -314,7 +314,7 @@ fun PrivacyScreen(
                                 Icon(Icons.Rounded.Key, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(modifier = Modifier.width(6.dp))
                                 Text(
-                                    if (preferences.hasBackupPassphrase) "Change Backup Passphrase" else "Set Encryption Passphrase"
+                                    if (preferences.hasBackupPassphrase) "Change Backup Passphrase" else "Set Backup Passphrase"
                                 )
                             }
 

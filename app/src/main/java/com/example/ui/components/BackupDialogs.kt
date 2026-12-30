@@ -1,28 +1,21 @@
 package com.example.ui.components
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CloudOff
-import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Restore
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -34,18 +27,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
-import android.content.ClipData
-import android.content.ClipboardManager
-import com.example.backup.AppSignatureHelper
 import com.example.backup.BackupCrypto
-import com.example.backup.GoogleDriveBackupClient
 import com.example.backup.RestorePromptState
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -59,8 +44,8 @@ fun formatBackupTimestamp(timestampMillis: Long): String {
 @Composable
 fun BackupPassphraseDialog(
     title: String = "Set Backup Passphrase",
-    description: String = "Your Google backup is encrypted with AES-256-GCM before it ever leaves your phone. Remember this passphrase — you'll need it to restore on a new device.",
-    confirmLabel: String = "Save & Encrypt",
+    description: String = "Your Google backup is locked with your private passphrase before it leaves your phone. Keep it safe — you'll need it to restore on a new device.",
+    confirmLabel: String = "Save Passphrase",
     onDismiss: () -> Unit,
     onConfirm: (String) -> Unit
 ) {
@@ -146,7 +131,7 @@ fun RestoreBackupPromptDialog(
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
-                    text = "An encrypted backup was found on ${state.sourceLabel}. Would you like to restore your logged data or keep what you have now?",
+                    text = "A private backup was found on ${state.sourceLabel}. Would you like to restore your logged data or keep what you have now?",
                     style = MaterialTheme.typography.bodyMedium
                 )
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -156,7 +141,7 @@ fun RestoreBackupPromptDialog(
                         color = MaterialTheme.colorScheme.primary
                     )
                     Text(
-                        text = "${state.entryCount} encrypted day${if (state.entryCount == 1) "" else "s"} • AES-256-GCM",
+                        text = "${state.entryCount} saved day${if (state.entryCount == 1) "" else "s"} • Private backup",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -190,7 +175,7 @@ fun RestoreBackupPromptDialog(
                 enabled = !state.isRestoring,
                 onClick = {
                     if (state.needsPassphrase && passphrase.isEmpty()) {
-                        localError = "Enter your backup passphrase to decrypt."
+                        localError = "Enter your backup passphrase to unlock."
                     } else {
                         onRestore(passphrase.takeIf { it.isNotEmpty() })
                     }
@@ -224,71 +209,20 @@ fun GoogleBackupSetupDialog(
     onUseLocalEncryptedBackup: () -> Unit,
     onDismiss: () -> Unit
 ) {
-    val context = LocalContext.current
-    val packageName = context.packageName
-    val sha1 = remember(context) { AppSignatureHelper.getSha1Fingerprint(context) }
-    var copiedLabel by remember { mutableStateOf<String?>(null) }
-
-    fun copyText(label: String, value: String) {
-        val cm = context.getSystemService(ClipboardManager::class.java)
-        cm?.setPrimaryClip(ClipData.newPlainText(label, value))
-        copiedLabel = "$label copied"
-    }
-
     AlertDialog(
         onDismissRequest = onDismiss,
         icon = { Icon(Icons.Rounded.CloudOff, contentDescription = null) },
-        title = { Text("Finish Google Backup Setup") },
+        title = { Text("Google Backup Isn't Ready Yet") },
         text = {
-            Column(
-                modifier = Modifier.verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Text(
-                    text = "This app build isn't registered in Google Cloud Console yet, so Google blocked Drive sign-in (UNREGISTERED_ON_API_CONSOLE).",
-                    style = MaterialTheme.typography.bodySmall
-                )
-                Text(
-                    text = "One-time setup (takes ~2 minutes):",
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.SemiBold
-                )
-                Text(
-                    text = "1. Open console.cloud.google.com and enable Google Drive API.\n" +
-                        "2. Configure OAuth consent screen & add your Gmail under Test users.\n" +
-                        "3. Create an Android OAuth 2.0 Client ID using the exact values below:",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-
-                CopyableValueRow(
-                    label = "Package name",
-                    value = packageName,
-                    onCopy = { copyText("Package name", packageName) }
-                )
-                CopyableValueRow(
-                    label = "SHA-1 fingerprint",
-                    value = sha1,
-                    onCopy = { copyText("SHA-1 fingerprint", sha1) }
-                )
-                CopyableValueRow(
-                    label = "OAuth scope",
-                    value = GoogleDriveBackupClient.DRIVE_APPDATA_SCOPE,
-                    onCopy = { copyText("OAuth scope", GoogleDriveBackupClient.DRIVE_APPDATA_SCOPE) }
-                )
-
-                if (copiedLabel != null) {
-                    Text(
-                        text = copiedLabel!!,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                }
-            }
+            Text(
+                text = "We couldn't connect to Google right now. In the meantime, you can save a private backup on your phone and restore it anytime.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
         },
         confirmButton = {
             Button(onClick = onDismiss) {
-                Text("Done")
+                Text("Got It")
             }
         },
         dismissButton = {
@@ -310,7 +244,7 @@ fun StartupGoogleLoginPromptDialog(
         title = { Text("Sign in with Google?") },
         text = {
             Text(
-                text = "Connect your Google account to automatically keep an encrypted backup of your cycle logs, profile, and optionally sync your Google profile picture. If a backup already exists, MoonPhase will ask before restoring.",
+                text = "Connect your Google account to back up your cycle logs and profile, and optionally use your Google profile picture. If a backup already exists, MoonPhase will ask before restoring.",
                 style = MaterialTheme.typography.bodyMedium
             )
         },
@@ -380,39 +314,4 @@ fun MandatoryNameDialog(
             }
         }
     )
-}
-
-@Composable
-private fun CopyableValueRow(
-    label: String,
-    value: String,
-    onCopy: () -> Unit
-) {
-    val cs = MaterialTheme.colorScheme
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .background(cs.surfaceContainerLow)
-            .padding(start = 12.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween
-    ) {
-        Column(modifier = Modifier.weight(1f)) {
-            Text(text = label, style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant)
-            Text(
-                text = value,
-                style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
-                color = cs.onSurface
-            )
-        }
-        IconButton(onClick = onCopy) {
-            Icon(
-                imageVector = Icons.Rounded.ContentCopy,
-                contentDescription = "Copy $label",
-                tint = cs.primary,
-                modifier = Modifier.size(18.dp)
-            )
-        }
-    }
 }

@@ -199,7 +199,7 @@ fun WelcomeScreen(
                     )
                     Spacer(modifier = Modifier.height(6.dp))
                     Text(
-                        text = "Your calm, private cycle sanctuary — beautifully encrypted on your phone and synced only when you choose.",
+                        text = "Your calm, private cycle sanctuary — safely locked on your phone and backed up only when you choose.",
                         style = MaterialTheme.typography.bodyLarge,
                         color = cs.onSurfaceVariant
                     )
@@ -233,8 +233,8 @@ fun WelcomeScreen(
                             WelcomeFeatureRow(
                                 icon = Icons.Rounded.Lock,
                                 tint = verified,
-                                title = "Private & Encrypted",
-                                description = "Every flow, mood, symptom, and note is encrypted with AES-256-GCM using Android Keystore."
+                                title = "Private & Protected",
+                                description = "Every flow, mood, symptom, and note stays locked privately on your phone."
                             )
                             WelcomeFeatureRow(
                                 icon = Icons.Rounded.AutoAwesome,
@@ -245,8 +245,8 @@ fun WelcomeScreen(
                             WelcomeFeatureRow(
                                 icon = Icons.Rounded.CloudDone,
                                 tint = cs.secondary,
-                                title = "Encrypted Google Backup",
-                                description = "Optionally back up to your Google account on your schedule — only your passphrase can unlock it."
+                                title = "Private Google Backup",
+                                description = "Optionally back up to your Google account on your schedule — only your passphrase can open it."
                             )
                         }
                     }

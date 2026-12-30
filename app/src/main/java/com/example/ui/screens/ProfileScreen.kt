@@ -577,7 +577,7 @@ fun ProfileScreen(
                         }
                         Text(
                             text = profile.medicalNotes.ifBlank {
-                                "Tap Edit to keep quick notes like allergies, medications, or conditions (encrypted in your backup)."
+                                "Tap Edit to keep quick notes like allergies, medications, or conditions (saved privately in your backup)."
                             },
                             style = MaterialTheme.typography.bodySmall,
                             color = cs.onSurfaceVariant

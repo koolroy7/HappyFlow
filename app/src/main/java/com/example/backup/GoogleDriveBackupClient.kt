@@ -92,13 +92,22 @@ class GoogleDriveBackupClient(private val context: Context) {
             raw.contains("status=10", ignoreCase = true) ||
             raw.contains("10:", ignoreCase = true) ||
             raw.contains("12500:", ignoreCase = true)
-        return if (isUnregistered) {
-            DriveAuthOutcome.NeedsConsoleSetup(raw)
-        } else {
-            DriveAuthOutcome.Error(
-                raw.ifBlank { "Google Account authorization unavailable on this device." }
-            )
+        if (isUnregistered) {
+            return DriveAuthOutcome.NeedsConsoleSetup(raw)
         }
+        val friendly = when {
+            raw.contains("NETWORK", ignoreCase = true) ||
+                raw.contains("7:", ignoreCase = true) ->
+                "No internet connection. Please try again."
+            raw.contains("SERVICE_MISSING", ignoreCase = true) ||
+                raw.contains("SERVICE_DISABLED", ignoreCase = true) ||
+                raw.contains("SERVICE_INVALID", ignoreCase = true) ->
+                "Google Play Services isn't available on this device."
+            raw.contains("API_NOT_CONNECTED", ignoreCase = true) ->
+                "Couldn't reach Google right now. Please try again."
+            else -> "Couldn't connect to Google right now. Please try again later."
+        }
+        return DriveAuthOutcome.Error(friendly)
     }
 
     private fun mapAuthResult(result: AuthorizationResult): DriveAuthOutcome {
@@ -147,7 +156,7 @@ class GoogleDriveBackupClient(private val context: Context) {
         try {
             val code = conn.responseCode
             if (code !in 200..299) {
-                throw IllegalStateException(readErrorMessage(conn, "Could not check Google backup ($code)"))
+                throw IllegalStateException(readErrorMessage(conn, "Couldn't check your Google backup right now."))
             }
             val body = conn.inputStream.bufferedReader(StandardCharsets.UTF_8).readText()
             val files = JSONObject(body).optJSONArray("files") ?: return@withContext null
@@ -170,7 +179,7 @@ class GoogleDriveBackupClient(private val context: Context) {
         try {
             val code = conn.responseCode
             if (code !in 200..299) {
-                throw IllegalStateException(readErrorMessage(conn, "Could not download backup ($code)"))
+                throw IllegalStateException(readErrorMessage(conn, "Could not download backup right now."))
             }
             conn.inputStream.bufferedReader(StandardCharsets.UTF_8).readText()
         } finally {
@@ -205,7 +214,7 @@ class GoogleDriveBackupClient(private val context: Context) {
                     return@withContext createBackupFile(accessToken, payloadBytes)
                 }
                 if (code !in 200..299) {
-                    throw IllegalStateException(readErrorMessage(conn, "Could not update Google backup ($code)"))
+                    throw IllegalStateException(readErrorMessage(conn, "Could not update Google backup right now."))
                 }
                 val body = conn.inputStream.bufferedReader(StandardCharsets.UTF_8).readText()
                 parseRemoteFileResponse(body, payloadBytes.size.toLong())
@@ -249,7 +258,7 @@ class GoogleDriveBackupClient(private val context: Context) {
             }
             val code = conn.responseCode
             if (code !in 200..299) {
-                throw IllegalStateException(readErrorMessage(conn, "Could not create Google backup ($code)"))
+                throw IllegalStateException(readErrorMessage(conn, "Could not create Google backup right now."))
             }
             val body = conn.inputStream.bufferedReader(StandardCharsets.UTF_8).readText()
             parseRemoteFileResponse(body, payloadBytes.size.toLong())
@@ -264,7 +273,7 @@ class GoogleDriveBackupClient(private val context: Context) {
         try {
             val code = conn.responseCode
             if (code !in 200..299 && code != 404) {
-                throw IllegalStateException(readErrorMessage(conn, "Could not delete backup ($code)"))
+                throw IllegalStateException(readErrorMessage(conn, "Could not delete backup right now."))
             }
         } finally {
             conn.disconnect()
@@ -297,13 +306,14 @@ class GoogleDriveBackupClient(private val context: Context) {
     }
 
     private fun readErrorMessage(conn: HttpURLConnection, fallback: String): String {
-        val errorBody = runCatching {
-            conn.errorStream?.bufferedReader(StandardCharsets.UTF_8)?.readText()
-        }.getOrNull()
-        if (errorBody.isNullOrBlank()) return fallback
-        return runCatching {
-            JSONObject(errorBody).optJSONObject("error")?.optString("message")?.takeIf { it.isNotBlank() }
-        }.getOrNull() ?: fallback
+        val code = runCatching { conn.responseCode }.getOrDefault(0)
+        return when (code) {
+            401 -> "Please reconnect your Google account."
+            403 -> "Google backup isn't ready for this account right now."
+            404 -> "No backup was found on your Google account."
+            429, in 500..599 -> "Google backup is busy right now. Please try again soon."
+            else -> fallback
+        }
     }
 
     private fun parseIsoTimestamp(raw: String): Long {

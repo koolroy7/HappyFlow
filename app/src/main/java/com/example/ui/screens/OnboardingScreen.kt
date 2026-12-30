@@ -215,11 +215,11 @@ fun OnboardingScreen(
                         PrivacyPointRow(
                             icon = Icons.Rounded.CloudDone,
                             tint = verified,
-                            title = "Encrypted Google Backup (Optional)",
+                            title = "Google Backup (Optional)",
                             desc = if (googleAccountEmail.isNotBlank()) {
                                 "Connected to $googleAccountEmail. You can set backup frequency in Privacy anytime."
                             } else {
-                                "Back up your encrypted logs to your own Google account. You control the schedule and passphrase."
+                                "Back up your logs privately to your Google account. You choose the schedule and passphrase."
                             }
                         )
                         OutlinedButton(
