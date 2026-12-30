@@ -330,7 +330,7 @@ fun CalendarScreen(
                             }
                         } else {
                             Text(
-                                text = "Nothing logged for this day yet. Tap below to add a paw-print!",
+                                text = "Nothing logged for this day yet. Tap below to add how you're feeling.",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = cs.onSurfaceVariant
                             )

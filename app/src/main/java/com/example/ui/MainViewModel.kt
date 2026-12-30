@@ -381,7 +381,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 triggerOnChangeBackup()
             }
             _showSetupScreen.value = false
-            _statusMessage.value = "Welcome to MoonPhase, $cleanedName"
+            _statusMessage.value = "Welcome to RosePhase, $cleanedName"
         }
     }
 
@@ -959,7 +959,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             )
             return
         }
-        _statusMessage.value = "That doesn't look like a MoonPhase backup file"
+        _statusMessage.value = "That doesn't look like a RosePhase backup file"
     }
 
     fun wipeAllData() {

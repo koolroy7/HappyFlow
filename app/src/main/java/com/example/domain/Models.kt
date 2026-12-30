@@ -63,31 +63,31 @@ enum class CyclePhase(
     MENSTRUAL(
         title = "Menstrual Phase",
         shortTitle = "Period",
-        tagline = "Time to curl up & nap",
-        bodyNote = "Your hormones are resting at their lowest. Take it slow and let yourself enjoy quiet cat-nap energy.",
+        tagline = "Time to curl up & rest",
+        bodyNote = "Your hormones are resting at their lowest. Take it slow and let yourself enjoy quiet, cozy rest.",
         selfCareTip = "Trade intense workouts for gentle stretching, warm blankets, and earlier sleep.",
         nutritionFocus = "Iron-rich greens, lentils, warm ginger tea, and cozy dark cocoa."
     ),
     FOLLICULAR(
         title = "Follicular Phase",
         shortTitle = "Follicular",
-        tagline = "Curious & bright whiskers",
-        bodyNote = "Rising energy brings clearer focus, lighter moods, and a playful itch to explore new things.",
+        tagline = "Fresh petals & bright energy",
+        bodyNote = "Rising energy brings clearer focus, lighter moods, and a lovely spark to explore new things.",
         selfCareTip = "A lovely window for starting fresh projects, sunny walks, and fun movement.",
         nutritionFocus = "Crisp leafy greens, fermented foods, flax seeds, and bright citrus."
     ),
     FERTILE(
         title = "Fertile Window",
         shortTitle = "Fertile",
-        tagline = "Playful, sunny energy",
+        tagline = "Radiant, sunny energy",
         bodyNote = "Energy, confidence, and fertility climb toward their monthly high right around now.",
-        selfCareTip = "Lean into social plans, creative play, and time outdoors in the sun.",
+        selfCareTip = "Lean into social plans, creative joy, and time outdoors in the sun.",
         nutritionFocus = "Berries, avocado, quinoa, and plenty of refreshing water."
     ),
     OVULATION(
         title = "Ovulation Day",
         shortTitle = "Ovulation",
-        tagline = "Golden moon-cat glow",
+        tagline = "In full rose bloom",
         bodyNote = "You are likely near peak fertility today and yesterday—often paired with bright energy.",
         selfCareTip = "Notice subtle mid-cycle cues and keep sipping water through the day.",
         nutritionFocus = "Colorful bowls, leafy greens, citrus, and omega-3 fats."
@@ -95,7 +95,7 @@ enum class CyclePhase(
     LUTEAL(
         title = "Luteal Phase",
         shortTitle = "Luteal",
-        tagline = "Soft blankets & cozy purrs",
+        tagline = "Soft blankets & calm evenings",
         bodyNote = "A calmer, nesting rhythm settles in—cravings, bloating, or tender feelings can visit near the end.",
         selfCareTip = "Protect your evening wind-down, ease up on late caffeine, and keep things gentle.",
         nutritionFocus = "Sweet potato, oats, pumpkin seeds, and warm chamomile tea."
@@ -103,9 +103,9 @@ enum class CyclePhase(
     UNKNOWN(
         title = "Getting Started",
         shortTitle = "Setup",
-        tagline = "Ready for your first paw-print",
-        bodyNote = "Add a period start date so MoonPhase can sketch your monthly rhythm and upcoming dates.",
-        selfCareTip = "Even one past period lets MoonPhase gently map your calendar.",
+        tagline = "Ready for your first bloom",
+        bodyNote = "Add a period start date so RosePhase can sketch your monthly rhythm and upcoming dates.",
+        selfCareTip = "Even one past period lets RosePhase gently map your calendar.",
         nutritionFocus = "Stay cozy, hydrated, and jot down how you feel today."
     )
 }

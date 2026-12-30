@@ -251,7 +251,7 @@ fun StartupGoogleLoginPromptDialog(
         title = { Text("Sign in with Google?") },
         text = {
             Text(
-                text = "Connect your Google account to back up your cycle logs and profile, and optionally use your Google profile picture. If a backup already exists, MoonPhase will ask before restoring.",
+                text = "Connect your Google account to back up your cycle logs and profile, and optionally use your Google profile picture. If a backup already exists, RosePhase will ask before restoring.",
                 style = MaterialTheme.typography.bodyMedium
             )
         },
@@ -281,7 +281,7 @@ fun MandatoryNameDialog(
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
-                    text = "Please enter your name to personalize your MoonPhase profile and greetings.",
+                    text = "Please enter your name to personalize your RosePhase profile and greetings.",
                     style = MaterialTheme.typography.bodySmall
                 )
                 OutlinedTextField(

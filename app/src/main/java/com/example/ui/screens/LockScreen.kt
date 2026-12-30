@@ -127,7 +127,7 @@ fun LockScreen(
                     .border(1.dp, MoonlitRosePrimary.copy(alpha = 0.25f), CircleShape)
             ) {
                 Image(
-                    painter = painterResource(id = R.drawable.img_cat_guard_1797846552062),
+                    painter = painterResource(id = R.drawable.img_rose_privacy),
                     contentDescription = stringResource(id = R.string.cd_vault_illustration),
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxSize()
@@ -136,7 +136,7 @@ fun LockScreen(
 
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(
-                    text = if (discreetHeader) "MP" else "MoonPhase",
+                    text = if (discreetHeader) "RP" else "RosePhase",
                     style = MaterialTheme.typography.displaySmall,
                     color = WarmMoonlight
                 )

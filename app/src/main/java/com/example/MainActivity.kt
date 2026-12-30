@@ -31,13 +31,13 @@ import java.io.ByteArrayOutputStream
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AutoGraph
 import androidx.compose.material.icons.outlined.CalendarMonth
+import androidx.compose.material.icons.outlined.LocalFlorist
 import androidx.compose.material.icons.outlined.Person
-import androidx.compose.material.icons.outlined.Pets
 import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material.icons.rounded.AutoGraph
 import androidx.compose.material.icons.rounded.CalendarMonth
+import androidx.compose.material.icons.rounded.LocalFlorist
 import androidx.compose.material.icons.rounded.Person
-import androidx.compose.material.icons.rounded.Pets
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -184,7 +184,7 @@ class MainActivity : ComponentActivity() {
                             }
                         }.onSuccess { (fileName, text) ->
                             when {
-                                text == null -> snackbarHostState.showSnackbar("That file is too large to be a MoonPhase backup")
+                                text == null -> snackbarHostState.showSnackbar("That file is too large to be a RosePhase backup")
                                 text.isBlank() -> snackbarHostState.showSnackbar("That backup file is empty")
                                 else -> viewModel.importBackupJson(text, fileName)
                             }
@@ -297,8 +297,8 @@ class MainActivity : ComponentActivity() {
                                 NavItem(
                                     tab = MoonPhaseTab.TODAY,
                                     labelRes = R.string.nav_today,
-                                    selectedIcon = Icons.Rounded.Pets,
-                                    unselectedIcon = Icons.Outlined.Pets,
+                                    selectedIcon = Icons.Rounded.LocalFlorist,
+                                    unselectedIcon = Icons.Outlined.LocalFlorist,
                                     tag = "nav_tab_today"
                                 ),
                                 NavItem(
@@ -478,7 +478,7 @@ class MainActivity : ComponentActivity() {
                                                 onExportBackup = {
                                                     val ext = if (state.preferences.hasBackupPassphrase) "enc.json" else "json"
                                                     viewModel.markLaunchingExternalPicker()
-                                                    exportLauncher.launch("moonphase-backup-${CycleDate.today().toIso()}.$ext")
+                                                    exportLauncher.launch("rosephase-backup-${CycleDate.today().toIso()}.$ext")
                                                 },
                                                 onImportBackup = {
                                                     viewModel.markLaunchingExternalPicker()

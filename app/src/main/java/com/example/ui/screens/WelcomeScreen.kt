@@ -121,14 +121,14 @@ fun WelcomeScreen(
                 .padding(bottom = 24.dp),
             verticalArrangement = Arrangement.SpaceBetween
         ) {
-            // Dreamy moon-cat hero header with ambient twinkling stars
+            // Romantic pink & crimson rose hero header with soft drifting sparkles
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(310.dp)
             ) {
                 Image(
-                    painter = painterResource(id = R.drawable.img_cat_hero_1797846553520),
+                    painter = painterResource(id = R.drawable.img_rose_hero),
                     contentDescription = stringResource(id = R.string.cd_moon_hero),
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxSize()
@@ -139,9 +139,9 @@ fun WelcomeScreen(
                         .background(
                             Brush.verticalGradient(
                                 colors = listOf(
-                                    Color(0x661C131F),
-                                    Color(0x281C131F),
-                                    cs.background.copy(alpha = 0.88f),
+                                    Color(0x55240B15),
+                                    Color(0x1E240B15),
+                                    cs.background.copy(alpha = 0.86f),
                                     cs.background
                                 )
                             )
@@ -156,7 +156,7 @@ fun WelcomeScreen(
                     )
                     stars.forEachIndexed { idx, (pos, radius) ->
                         val a = if (idx % 2 == 0) twinkleAlpha else (1.15f - twinkleAlpha).coerceIn(0.2f, 0.9f)
-                        drawCircle(color = Color(0xFFFFF1D6).copy(alpha = a), radius = radius.dp.toPx(), center = pos)
+                        drawCircle(color = Color(0xFFFFD6E2).copy(alpha = a), radius = radius.dp.toPx(), center = pos)
                     }
                 }
 
@@ -169,15 +169,15 @@ fun WelcomeScreen(
                         .statusBarsPadding()
                         .padding(horizontal = 20.dp, vertical = 14.dp)
                         .clip(RoundedCornerShape(50))
-                        .background(Color(0xAA1E1622))
-                        .border(1.dp, Color.White.copy(alpha = 0.18f), RoundedCornerShape(50))
+                        .background(Color(0xAA290D18))
+                        .border(1.dp, Color(0xFFFFB8CC).copy(alpha = 0.28f), RoundedCornerShape(50))
                         .padding(horizontal = 12.dp, vertical = 6.dp)
                 ) {
                     MoonPhaseGlyph(moonInfo = moonInfo, size = 14.dp)
                     Text(
                         text = "${moonInfo.name} • ${moonInfo.illuminationPercent}%",
                         style = MaterialTheme.typography.labelSmall,
-                        color = Color(0xFFF5ECEF)
+                        color = Color(0xFFFDEEF2)
                     )
                 }
 
@@ -193,7 +193,7 @@ fun WelcomeScreen(
                     )
                     Spacer(modifier = Modifier.height(2.dp))
                     Text(
-                        text = "MoonPhase",
+                        text = "RosePhase",
                         style = MaterialTheme.typography.displayLarge,
                         color = cs.onBackground
                     )

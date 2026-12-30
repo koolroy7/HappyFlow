@@ -37,27 +37,27 @@ private val MoonPhaseLightColors = lightColorScheme(
     surfaceVariant = RoseMistContainer,
     onSurfaceVariant = MauveSlate,
     surfaceContainerLowest = Color.White,
-    surfaceContainerLow = Color(0xFFF7F2F0),
+    surfaceContainerLow = Color(0xFFFFF8F9),
     surfaceContainer = RoseMistContainer,
     surfaceContainerHigh = BlushVariant,
-    surfaceContainerHighest = Color(0xFFE5D8D4),
-    outline = Color(0xFFBBA9A4),
+    surfaceContainerHighest = Color(0xFFF5C7D3),
+    outline = Color(0xFFCCA0AE),
     outlineVariant = HairlineLight,
-    error = Color(0xFFB3261E),
+    error = Color(0xFFB31B34),
     onError = Color.White
 )
 
 private val MoonPhaseDarkColors = darkColorScheme(
     primary = MoonlitRosePrimary,
-    onPrimary = Color(0xFF3E1826),
+    onPrimary = Color(0xFF4B0D22),
     primaryContainer = DeepRoseContainer,
     onPrimaryContainer = OnDeepRose,
     secondary = StarlightIndigoSecondary,
-    onSecondary = Color(0xFF14243D),
+    onSecondary = Color(0xFF4D0A1C),
     secondaryContainer = MidnightIndigoContainer,
     onSecondaryContainer = OnMidnightIndigo,
     tertiary = BlushClayTertiary,
-    onTertiary = Color(0xFF3A1E17),
+    onTertiary = Color(0xFF421420),
     tertiaryContainer = DeepClayContainer,
     onTertiaryContainer = OnDeepClay,
     background = ObsidianPlumBackground,
@@ -66,15 +66,15 @@ private val MoonPhaseDarkColors = darkColorScheme(
     onSurface = WarmMoonlight,
     surfaceVariant = DuskBerryContainer,
     onSurfaceVariant = SilverDusk,
-    surfaceContainerLowest = Color(0xFF110D13),
-    surfaceContainerLow = Color(0xFF1B151E),
+    surfaceContainerLowest = Color(0xFF13080D),
+    surfaceContainerLow = Color(0xFF200E16),
     surfaceContainer = NightVelvetSurface,
     surfaceContainerHigh = DuskBerryContainer,
     surfaceContainerHighest = PlumSurfaceVariant,
-    outline = Color(0xFF6B5A6E),
+    outline = Color(0xFF845263),
     outlineVariant = HairlineDark,
-    error = Color(0xFFF2B8B5),
-    onError = Color(0xFF601410)
+    error = Color(0xFFFFB3BE),
+    onError = Color(0xFF60101D)
 )
 
 @Immutable
@@ -120,8 +120,8 @@ val MoonPhaseShapes = Shapes(
 
 enum class AppThemeMode(val label: String) {
     SYSTEM("System"),
-    LIGHT("Cream"),
-    DARK("Midnight")
+    LIGHT("Blush"),
+    DARK("Velvet")
 }
 
 @Composable

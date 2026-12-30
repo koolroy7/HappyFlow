@@ -138,7 +138,7 @@ fun TodayScreen(
                             )
                         }
                         Text(
-                            text = if (discreetHeader) "MP" else "MoonPhase",
+                            text = if (discreetHeader) "RP" else "RosePhase",
                             style = MaterialTheme.typography.headlineLarge,
                             color = cs.onBackground
                         )
@@ -164,7 +164,7 @@ fun TodayScreen(
                 }
             }
 
-            // Hero Lunar Orbit Card
+            // Hero Cycle Orbit Card
             item {
                 Card(
                     shape = MaterialTheme.shapes.extraLarge,
@@ -178,7 +178,7 @@ fun TodayScreen(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        // Cozy sleeping moon-cat banner blending softly into card surface
+                        // Romantic pink & crimson roses banner blending softly into card surface
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -186,7 +186,7 @@ fun TodayScreen(
                                 .clip(RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp))
                         ) {
                             Image(
-                                painter = painterResource(id = R.drawable.img_cat_hero_1797846553520),
+                                painter = painterResource(id = R.drawable.img_rose_hero),
                                 contentDescription = stringResource(id = R.string.cd_moon_hero),
                                 contentScale = ContentScale.Crop,
                                 modifier = Modifier.fillMaxSize()

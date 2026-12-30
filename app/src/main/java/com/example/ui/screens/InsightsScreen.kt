@@ -156,7 +156,7 @@ fun InsightsScreen(
                         }
 
                         Text(
-                            text = "MoonPhase learns gently from your recent cycles to keep upcoming dates helpful and accurate.",
+                            text = "RosePhase learns gently from your recent cycles to keep upcoming dates helpful and accurate.",
                             style = MaterialTheme.typography.bodySmall,
                             color = cs.onSurfaceVariant
                         )

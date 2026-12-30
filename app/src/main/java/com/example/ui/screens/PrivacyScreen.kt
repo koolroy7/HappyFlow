@@ -124,14 +124,14 @@ fun PrivacyScreen(
                         color = cs.onBackground
                     )
                     Text(
-                        text = "Keep MoonPhase cozy, quiet & just for you",
+                        text = "Keep RosePhase cozy, quiet & just for you",
                         style = MaterialTheme.typography.bodySmall,
                         color = cs.onSurfaceVariant
                     )
                 }
             }
 
-            // Cozy Guardian Cat Sanctuary Hero (zero technical jargon)
+            // Romantic Rose Sanctuary Hero
             item {
                 Card(
                     shape = MaterialTheme.shapes.extraLarge,
@@ -141,10 +141,10 @@ fun PrivacyScreen(
                 ) {
                     Box(modifier = Modifier.fillMaxWidth()) {
                         Image(
-                            painter = painterResource(id = R.drawable.img_cat_guard_1797846552062),
+                            painter = painterResource(id = R.drawable.img_rose_privacy),
                             contentDescription = stringResource(id = R.string.cd_vault_illustration),
                             contentScale = ContentScale.Crop,
-                            alpha = 0.65f,
+                            alpha = 0.72f,
                             modifier = Modifier
                                 .matchParentSize()
                                 .clip(MaterialTheme.shapes.extraLarge)
@@ -154,7 +154,7 @@ fun PrivacyScreen(
                                 .matchParentSize()
                                 .background(
                                     Brush.horizontalGradient(
-                                        colors = listOf(Color(0xE81A121F), Color(0x661E1622))
+                                        colors = listOf(Color(0xE81F0B14), Color(0x551F0B14))
                                     )
                                 )
                         )
@@ -397,7 +397,7 @@ fun PrivacyScreen(
                             Text("App Lock", style = MaterialTheme.typography.titleMedium, color = cs.onSurface)
                         }
                         Text(
-                            text = "Lock MoonPhase with a 4-digit PIN so only you can open it.",
+                            text = "Lock RosePhase with a 4-digit PIN so only you can open it.",
                             style = MaterialTheme.typography.bodySmall,
                             color = cs.onSurfaceVariant
                         )
@@ -502,7 +502,7 @@ fun PrivacyScreen(
                         HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.4f))
                         SwitchRow(
                             title = "Short header title",
-                            subtitle = "Show “MP” instead of “MoonPhase”",
+                            subtitle = "Show “RP” instead of “RosePhase”",
                             checked = preferences.discreetHeader,
                             onCheckedChange = onSetDiscreetHeader
                         )
@@ -682,7 +682,7 @@ fun PrivacyScreen(
             onDismissRequest = { showWipeConfirm = false },
             title = { Text("Erase All Data?") },
             text = {
-                Text("This removes all saved logs and resets MoonPhase back to a fresh start. This cannot be undone.")
+                Text("This removes all saved logs and resets RosePhase back to a fresh start. This cannot be undone.")
             },
             confirmButton = {
                 Button(
@@ -812,7 +812,7 @@ private fun SetPinDialog(
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
-                    "Choose a 4-digit PIN you'll remember. It keeps your MoonPhase logs private whenever you open the app.",
+                    "Choose a 4-digit PIN you'll remember. It keeps your RosePhase logs private whenever you open the app.",
                     style = MaterialTheme.typography.bodySmall
                 )
                 OutlinedTextField(

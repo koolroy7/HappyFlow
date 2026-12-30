@@ -135,42 +135,45 @@ fun CycleOrbitRing(
                 style = Stroke(width = 1.dp.toPx())
             )
 
-            // Delicate minimalist cat ears crowning the top orbit halo
-            val earBaseR = radius + 15.dp.toPx()
-            val earHeight = 14.dp.toPx()
-            for (side in listOf(-1f, 1f)) {
-                val baseAngleOuter = (-90f + side * 26f) * PI / 180.0
-                val baseAngleInner = (-90f + side * 12f) * PI / 180.0
-                val tipAngle = (-90f + side * 20f) * PI / 180.0
-                val p1 = Offset(
-                    center.x + earBaseR * cos(baseAngleOuter).toFloat(),
-                    center.y + earBaseR * sin(baseAngleOuter).toFloat()
+            // Delicate minimalist rose-petal crown topping the orbit halo
+            val crownBaseR = radius + 14.dp.toPx()
+            val petalDefs = listOf(
+                Triple(-18f, 11f, 0.38f),
+                Triple(18f, 11f, 0.38f),
+                Triple(0f, 15f, 0.62f)
+            )
+            for ((offsetDeg, heightDp, alpha) in petalDefs) {
+                val centerAngle = (-90f + offsetDeg) * PI / 180.0
+                val leftAngle = (-90f + offsetDeg - 10f) * PI / 180.0
+                val rightAngle = (-90f + offsetDeg + 10f) * PI / 180.0
+                val h = heightDp.dp.toPx()
+                val basePt = Offset(
+                    center.x + crownBaseR * cos(centerAngle).toFloat(),
+                    center.y + crownBaseR * sin(centerAngle).toFloat()
                 )
-                val p2 = Offset(
-                    center.x + (earBaseR + earHeight) * cos(tipAngle).toFloat(),
-                    center.y + (earBaseR + earHeight) * sin(tipAngle).toFloat()
+                val tipPt = Offset(
+                    center.x + (crownBaseR + h) * cos(centerAngle).toFloat(),
+                    center.y + (crownBaseR + h) * sin(centerAngle).toFloat()
                 )
-                val p3 = Offset(
-                    center.x + earBaseR * cos(baseAngleInner).toFloat(),
-                    center.y + earBaseR * sin(baseAngleInner).toFloat()
+                val ctrlL = Offset(
+                    center.x + (crownBaseR + h * 0.65f) * cos(leftAngle).toFloat(),
+                    center.y + (crownBaseR + h * 0.65f) * sin(leftAngle).toFloat()
                 )
-                val earPath = Path().apply {
-                    moveTo(p1.x, p1.y)
-                    quadraticTo(
-                        (p1.x + p2.x) / 2f + side * 1.5.dp.toPx(),
-                        (p1.y + p2.y) / 2f - 2.dp.toPx(),
-                        p2.x, p2.y
-                    )
-                    quadraticTo(
-                        (p2.x + p3.x) / 2f - side * 1.dp.toPx(),
-                        (p2.y + p3.y) / 2f - 1.5.dp.toPx(),
-                        p3.x, p3.y
-                    )
+                val ctrlR = Offset(
+                    center.x + (crownBaseR + h * 0.65f) * cos(rightAngle).toFloat(),
+                    center.y + (crownBaseR + h * 0.65f) * sin(rightAngle).toFloat()
+                )
+                val petalPath = Path().apply {
+                    moveTo(basePt.x, basePt.y)
+                    quadraticTo(ctrlL.x, ctrlL.y, tipPt.x, tipPt.y)
+                    quadraticTo(ctrlR.x, ctrlR.y, basePt.x, basePt.y)
+                    close()
                 }
+                drawPath(path = petalPath, color = phaseColor.copy(alpha = alpha * 0.4f))
                 drawPath(
-                    path = earPath,
-                    color = phaseColor.copy(alpha = 0.55f),
-                    style = Stroke(width = 1.6.dp.toPx(), cap = StrokeCap.Round)
+                    path = petalPath,
+                    color = phaseColor.copy(alpha = alpha),
+                    style = Stroke(width = 1.4.dp.toPx(), cap = StrokeCap.Round)
                 )
             }
 
