@@ -1,8 +1,8 @@
-# MoonPhase APK Builds
+# RosePhase APK Builds
 
 Direct download for the latest signed release APK built from `main`:
 
-- **Latest:** [MoonPhase-v1.3.2.apk](https://github.com/koolroy7/MoonPhase/raw/refs/heads/apk-builds/MoonPhase-v1.3.2.apk)
-  - Size: `4425149` bytes
-  - SHA-256: `3051a6e9f0e7d37da5bd238043f22f1fab49b00672ec6bfe3e94a25e7b291539`
-- Previous: [MoonPhase-v1.3.1.apk](https://github.com/koolroy7/MoonPhase/raw/refs/heads/apk-builds/MoonPhase-v1.3.1.apk)
+- **Latest:** [RosePhase-v1.4.0.apk](https://github.com/koolroy7/MoonPhase/raw/refs/heads/apk-builds/RosePhase-v1.4.0.apk)
+  - Size: `2851081` bytes
+  - SHA-256: `d5f84c6a5376cd828e389451c47db8c472115c089e17a84b9647999056629d3a`
+- Previous: [MoonPhase-v1.3.2.apk](https://github.com/koolroy7/MoonPhase/raw/refs/heads/apk-builds/MoonPhase-v1.3.2.apk)
