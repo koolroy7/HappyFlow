@@ -4,8 +4,8 @@ A warm, privacy-first Android cycle & wellness tracker dedicated to thoughtful e
 
 ## Latest Release Download
 
-- **Latest APK (v1.5.0):** [Download HappyFlow-v1.5.0.apk](https://github.com/koolroy7/MoonPhase/raw/refs/heads/apk-builds/HappyFlow-v1.5.0.apk)
-- **All APK Builds:** [apk-builds branch](https://github.com/koolroy7/MoonPhase/tree/apk-builds)
+- **Latest APK (v1.5.0):** [Download HappyFlow-v1.5.0.apk](https://github.com/koolroy7/HappyFlow/raw/refs/heads/apk-builds/HappyFlow-v1.5.0.apk)
+- **All APK Builds:** [apk-builds branch](https://github.com/koolroy7/HappyFlow/tree/apk-builds)
 - **Privacy Policy:** [PRIVACY.md](PRIVACY.md)
 - **Package ID:** `com.aistudio.moonphase.xqvrmz` (kept consistent across updates so Google Sign-In and existing data upgrade in place)
 - **SHA-256 (`v1.5.0`):** `65c6bcabadfaae2e30ca7314e9fd6ddb2de77990df17c8dfa916a2de07167f20`
@@ -101,6 +101,6 @@ KEYSTORE_PATH=/path/to/keystore STORE_PASSWORD=... KEY_ALIAS=... KEY_PASSWORD=..
 
 The release APK is generated at `app/build/outputs/apk/release/app-release.apk`.
 
-## License / Note
+## Note
 
-The repository URL remains `koolroy7/MoonPhase` so existing OAuth branding links and direct APK links continue working seamlessly.
+The repository was renamed from `koolroy7/MoonPhase` to `koolroy7/HappyFlow` (GitHub automatically redirects old links). The Android package ID (`com.aistudio.moonphase.xqvrmz`) remains unchanged so existing installations and Google Sign-In continue working seamlessly.

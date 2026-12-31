@@ -2,7 +2,7 @@
 
 **Effective date:** December 31, 2026
 
-Happy Flow (repository `koolroy7/MoonPhase`, package `com.aistudio.moonphase.xqvrmz`) is a private cycle and wellness tracking app. Your health and personal logs belong solely to you.
+Happy Flow (repository `koolroy7/HappyFlow`, package `com.aistudio.moonphase.xqvrmz`) is a private cycle and wellness tracking app. Your health and personal logs belong solely to you.
 
 ## 1. Data We Collect & How It Is Stored
 
@@ -40,4 +40,4 @@ Happy Flow is not intended for children under 13 and does not knowingly collect 
 ## 6. Contact
 
 If you have questions about this privacy policy or your data, please open an issue on the project repository:
-https://github.com/koolroy7/MoonPhase/issues
+https://github.com/koolroy7/HappyFlow/issues
