@@ -1,43 +1,62 @@
-# MoonPhase
+# Happy Flow
 
-A cozy, cat-themed, privacy-first Android period & cycle tracker built with Jetpack Compose, Material 3, Room, Android Keystore encryption, and optional zero-knowledge encrypted Google Account backup.
+A warm, privacy-first Android cycle & wellness tracker dedicated to thoughtful everyday care — featuring a cheerful **snowman with a red muffler** icon, **all 6 Indian seasonal themes (*Ritus*)**, a personal **Profile** tab with BMI & hydration tracking, **AES-256-GCM** on-device encryption, and optional encrypted **Google Drive** & local backup.
+
+## Latest Release Download
+
+- **Latest APK (v1.5.0):** [Download HappyFlow-v1.5.0.apk](https://github.com/koolroy7/MoonPhase/raw/refs/heads/apk-builds/HappyFlow-v1.5.0.apk)
+- **All APK Builds:** [apk-builds branch](https://github.com/koolroy7/MoonPhase/tree/apk-builds)
+- **Privacy Policy:** [PRIVACY.md](PRIVACY.md)
+- **Package ID:** `com.aistudio.moonphase.xqvrmz` (kept consistent across updates so Google Sign-In and existing data upgrade in place)
+- **SHA-256 (`v1.5.0`):** `65c6bcabadfaae2e30ca7314e9fd6ddb2de77990df17c8dfa916a2de07167f20`
 
 ## Features
 
-- **Welcome & Personalized Greeting**: Animated moon-cat welcome screen showing the real lunar phase, warm time-of-day greetings (`Good morning` / `Good afternoon` / `Good evening` / `Quiet night`), optional greeting name, and direct restore actions for returning users.
-- **On-Device Encryption**: Daily logs (flow, moods, symptoms, wellness metrics, and journal notes) are encrypted field-by-field with **AES-256-GCM** using a non-exportable key in `AndroidKeyStore`.
+- **Welcome & Personalized Greeting**: Friendly snowman-themed welcome screen with live Indian seasonal atmosphere, time-of-day greetings (`Good morning` / `Good afternoon` / `Good evening` / `Quiet night`), mandatory display name for personalized greetings, and one-tap Google or local backup restore.
+- **India Season-Sensitive Themes (All 6 *Ritus* Visible)**:
+  - Live **Light** and **Dark** Material 3 palettes plus subtle ambient seasonal particles across every hero banner:
+    - **Spring** (*Basant*) — blossom pink & drifting petals
+    - **Summer** (*Grishma*) — golden sunshine & warm sparkles
+    - **Monsoon** (*Varsha*) — misty teal & gentle raindrops
+    - **Autumn** (*Sharad*) — warm amber & falling leaves
+    - **Pre-Winter** (*Hemant*) — cozy lavender & twilight mist
+    - **Winter** (*Shishir*) — frosty sky-blue, falling snow & crimson red-muffler accents
+  - **All 6 seasons are visible & selectable** right on the **Today** tab strip and in **Privacy → Comfort & Look → India Season Theme**, alongside **Auto (Location & Date)**.
+  - **Privacy-first coarse location (`ACCESS_COARSE_LOCATION`)**: Detects your broad Indian climate zone on-device (**North Hills**, **North India**, **West India**, **Central India**, **East & Northeast**, **West Coast**, **South India**) to tune monsoon/winter timing — raw coordinates are never stored or uploaded. Falls back gracefully to India's seasonal calendar if location permission is declined.
+- **Profile Tab**: Personalize your profile with a custom gallery photo (zero-permission Photo Picker) or optional Google profile picture, initials fallback (`HF`), age/date of birth, blood group, height & weight with **auto-calculated BMI**, daily water goal & progress, sleep/BBT averages, and medical notes.
+- **On-Device Encryption**: Daily logs (flow, moods, symptoms, wellness metrics, and private notes) are encrypted field-by-field with **AES-256-GCM** using a non-exportable key in `AndroidKeyStore`.
 - **Encrypted Google Account Backup & Restore**:
-  - Opt-in backup to your own Google account's hidden **Google Drive `appDataFolder`** — invisible to other apps and zero-knowledge encrypted client-side with **PBKDF2-HMAC-SHA256 (120,000 iterations) + AES-256-GCM** before upload.
-  - **Single rolling backup** updated in place with your latest logs (no duplicate clutter).
-  - **Always prompts before restoring**: Shows the backup timestamp, entry count, and encryption status so you always decide whether to restore or keep your current data.
+  - Opt-in backup to your own Google account's hidden **Google Drive `appDataFolder`** — encrypted client-side with **PBKDF2-HMAC-SHA256 (120,000 iterations) + AES-256-GCM** before upload.
+  - **Single rolling backup** updated in place with your latest logs (no duplicates).
+  - **Always prompts before restoring** with the backup timestamp and entry count.
   - **Configurable backup schedule** via AndroidX WorkManager: `Manual`, `On change`, `Daily`, or `Weekly`, plus a `Wi-Fi only` toggle.
-  - Local JSON backup/restore via Storage Access Framework (supports both encrypted backup envelopes and legacy JSON files).
-- **Optional 4-Digit PIN Lock**: Salted **PBKDF2-HMAC-SHA256** verification with auto-lock on backgrounding (preserving state across screen rotation) and a 15-second cooldown after 5 consecutive failed attempts.
-- **Statistical Cycle Prediction**:
-  - Groups period bleeding days into episodes (tolerating a 1-day mid-period pause).
-  - Filters physiological and IQR statistical outliers automatically.
-  - Uses exponential recency weighting to predict upcoming cycles, ovulation, fertile windows, and Ogino-Knaus variability ranges.
-- **Daily Check-in, Calendar & Trends**: Track flow intensity, moods, symptoms, water intake (with `+1 cup` quick-add on Today), sleep hours, basal body temperature (with inline validation), and private notes alongside real lunar phases, wellness averages, and a 6-cycle forecast.
-- **Comfort & Customization**: Light (*Cream*), Dark (*Midnight*), and System themes, discreet header mode (`MP`), and screenshot/recents protection (`FLAG_SECURE`).
+  - **Reliable local backup & restore** via Storage Access Framework (`*/*` file filter for all Android file managers, UTF-8 BOM handling, 5 MB safety cap, filename preview, and PIN auto-lock suppression during picking). Supports both passphrase-protected and legacy unencrypted JSON backups.
+- **Optional 4-Digit PIN Lock**: Salted **PBKDF2-HMAC-SHA256** verification with auto-lock on backgrounding (preserving state across rotation and system pickers) and a 15-second cooldown after 5 failed attempts.
+- **Statistical Cycle Prediction**: Episode grouping (tolerating a 1-day mid-period pause), physiological & IQR outlier filtering, exponential recency weighting, ovulation & fertile windows, and a 6-cycle forecast.
+- **Comfort & Privacy Controls**: `System` / `Light` / `Dark` themes, discreet short header mode (`HF`), screenshot & recents protection (`FLAG_SECURE`), and clean, jargon-free UI copy.
 
 ## Enabling Live Google Drive Backup
 
-Google Drive OAuth (`drive.appdata` scope via Google Play Services `Identity.getAuthorizationClient`) requires **no embedded API key or `google-services.json`**, only one-time registration in Google Cloud Console:
+Google Drive OAuth (`drive.appdata` non-sensitive scope via Google Play Services `Identity.getAuthorizationClient`) requires **no embedded API key or `google-services.json`**, only one-time registration in Google Cloud Console:
 
 1. Open [Google Cloud Console](https://console.cloud.google.com/) and create/select a project.
 2. Enable the **Google Drive API**.
-3. Configure the **OAuth consent screen** (add scope `https://www.googleapis.com/auth/drive.appdata`).
-4. Create an **OAuth 2.0 Client ID** of type **Android**:
+3. Configure **Google Auth Platform**:
+   - **Branding:** App name (`Happy Flow`), support email, developer contact email, homepage URL, privacy policy URL (`PRIVACY.md`), and matching authorized domain.
+   - **Data Access:** Add the non-sensitive scope `https://www.googleapis.com/auth/drive.appdata`.
+   - **Audience:** Set to **External** and publish to **In production** (so any Google account can sign in).
+4. Under **Clients**, create an **OAuth 2.0 Client ID** of type **Android**:
    - **Package name**: `com.aistudio.moonphase.xqvrmz`
-   - **SHA-1 certificate fingerprint**: the SHA-1 of your debug or release signing keystore (you can copy it directly from the in-app setup dialog if Google shows `UNREGISTERED_ON_API_CONSOLE`).
-   - *Tip for GitHub Actions builds*: To keep the same SHA-1 across every CI build, store your base64-encoded `debug.keystore` as a repository secret named `DEBUG_KEYSTORE_BASE64`.
+   - **SHA-1 certificate fingerprint**: the SHA-1 of your debug or release signing keystore.
+   - *Tip for GitHub Actions builds*: Store your base64-encoded `debug.keystore` as a repository secret named `DEBUG_KEYSTORE_BASE64` to keep the same SHA-1 across every CI build.
 
 ## Project Structure
 
 ```text
 app/src/main/java/com/example/
-├── MainActivity.kt               # Edge-to-edge host, OAuth consent, backup dialogs & SAF
+├── MainActivity.kt               # Edge-to-edge host, location/OAuth/SAF launchers, root snackbars
 ├── backup/
+│   ├── AppSignatureHelper.kt     # Signing SHA-1 helper
 │   ├── BackupCrypto.kt           # Pure-Kotlin PBKDF2-HMAC-SHA256 + AES-256-GCM envelope
 │   ├── BackupModels.kt           # BackupFrequency, RemoteBackupInfo, RestorePromptState
 │   ├── BackupScheduler.kt        # WorkManager periodic & on-change scheduler
@@ -45,19 +64,24 @@ app/src/main/java/com/example/
 │   └── GoogleDriveBackupClient.kt # Play Services auth + Drive v3 appDataFolder REST client
 ├── data/
 │   ├── CycleRepository.kt        # Room <-> CryptoManager bridge + backup export/import
-│   ├── PreferencesStore.kt       # DataStore preferences, display name & backup metadata
+│   ├── PreferencesStore.kt       # DataStore preferences, profile, season & backup metadata
+│   ├── ProfilePhotoStore.kt      # Private local storage for custom/Google avatars
 │   └── db/                       # Room database, DAO, and encrypted entity
 ├── domain/
 │   ├── CycleDate.kt              # Pure-Kotlin Gregorian date math (API 24+)
 │   ├── CyclePredictionEngine.kt  # Episode grouping, IQR filtering, forecasting & wellness stats
-│   └── Models.kt                 # Flow/mood/symptom enums, phase copy, LunarCalculator
+│   ├── IndianSeasonEngine.kt     # India climate zones & 6-season (Ritu) theme resolver
+│   ├── Models.kt                 # Flow/mood/symptom enums, phase copy, LunarCalculator
+│   └── ProfileModels.kt          # UserProfile, BloodGroup, BMI & hydration helpers
+├── location/
+│   └── RegionLocationHelper.kt   # Privacy-first coarse location -> IndiaRegion mapper
 ├── security/
 │   └── CryptoManager.kt          # AES-256-GCM Android Keystore & PBKDF2 PIN hashing
 └── ui/
-    ├── MainViewModel.kt          # Reactive state holder, welcome & backup actions
-    ├── components/               # CycleOrbitRing, MoonPhaseGlyph, LogEditorSheet, BackupDialogs
-    ├── screens/                  # Welcome, Onboarding, Today, Calendar, Insights, Privacy, Lock
-    └── theme/                    # Material 3 Cream/Midnight themes & semantic phase colors
+    ├── MainViewModel.kt          # Reactive state holder, profile, season & backup actions
+    ├── components/               # CycleOrbitRing, SeasonVisuals, ProfileAvatar, LogEditorSheet, BackupDialogs
+    ├── screens/                  # Welcome, Onboarding, Today, Calendar, Insights, Profile, Privacy, Lock
+    └── theme/                    # 6 Indian season Light/Dark Material 3 palettes & typography
 ```
 
 ## Build & Test
@@ -65,11 +89,18 @@ app/src/main/java/com/example/
 Prerequisites: **JDK 17+** (JDK 21 recommended) and Android SDK (API 37).
 
 ```bash
-# Run unit tests (including Robolectric and BackupCrypto tests)
+# Run unit tests (including Robolectric, BackupCrypto, ProfileModels & IndianSeasonEngine tests)
 ./gradlew testDebugUnitTest
 
 # Build debug APK
 ./gradlew assembleDebug
+
+# Build signed shrunk release APK
+KEYSTORE_PATH=/path/to/keystore STORE_PASSWORD=... KEY_ALIAS=... KEY_PASSWORD=... ./gradlew assembleRelease
 ```
 
-The debug APK is generated at `app/build/outputs/apk/debug/app-debug.apk`.
+The release APK is generated at `app/build/outputs/apk/release/app-release.apk`.
+
+## License / Note
+
+The repository URL remains `koolroy7/MoonPhase` so existing OAuth branding links and direct APK links continue working seamlessly.
