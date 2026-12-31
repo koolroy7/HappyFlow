@@ -14,6 +14,7 @@ import com.example.domain.UserProfile
 import com.example.security.CryptoManager
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
@@ -32,7 +33,8 @@ class CycleRepository(
 ) {
     val logsFlow: Flow<List<DailyLog>> = dao.observeAll()
         .map { entities -> entities.mapNotNull { decryptEntity(it) } }
-        .flowOn(Dispatchers.Default)
+        .catch { emit(emptyList()) }
+        .flowOn(Dispatchers.IO)
 
     suspend fun saveLog(log: DailyLog) = withContext(Dispatchers.IO) {
         if (!log.hasContent) {

@@ -37,34 +37,40 @@ class CryptoManager {
     }
     private val secureRandom = SecureRandom()
 
-    @Synchronized
-    private fun getOrCreateMasterKey(): SecretKey {
-        val existing = keyStore.getEntry(KEY_ALIAS, null) as? KeyStore.SecretKeyEntry
-        if (existing != null) return existing.secretKey
+    @Volatile
+    private var cachedMasterKey: SecretKey? = null
 
-        val keyGenerator = KeyGenerator.getInstance(
-            KeyProperties.KEY_ALGORITHM_AES,
-            ANDROID_KEYSTORE
-        )
-        val spec = KeyGenParameterSpec.Builder(
-            KEY_ALIAS,
-            KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT
-        )
-            .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
-            .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
-            .setKeySize(256)
-            .setRandomizedEncryptionRequired(true)
-            .build()
-        keyGenerator.init(spec)
-        return keyGenerator.generateKey()
+    private fun getOrCreateMasterKey(): SecretKey {
+        cachedMasterKey?.let { return it }
+        return synchronized(this) {
+            cachedMasterKey?.let { return it }
+            val existing = keyStore.getEntry(KEY_ALIAS, null) as? KeyStore.SecretKeyEntry
+            if (existing != null) {
+                cachedMasterKey = existing.secretKey
+                return@synchronized existing.secretKey
+            }
+
+            val keyGenerator = KeyGenerator.getInstance(
+                KeyProperties.KEY_ALGORITHM_AES,
+                ANDROID_KEYSTORE
+            )
+            val spec = KeyGenParameterSpec.Builder(
+                KEY_ALIAS,
+                KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT
+            )
+                .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+                .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+                .setKeySize(256)
+                .setRandomizedEncryptionRequired(true)
+                .build()
+            keyGenerator.init(spec)
+            keyGenerator.generateKey().also { cachedMasterKey = it }
+        }
     }
 
     fun getStatus(): EncryptionStatus {
-        val present = runCatching { keyStore.containsAlias(KEY_ALIAS) }.getOrDefault(false)
-        if (!present) {
-            runCatching { getOrCreateMasterKey() }
-        }
-        val keyExists = runCatching { keyStore.containsAlias(KEY_ALIAS) }.getOrDefault(false)
+        val keyExists = cachedMasterKey != null ||
+            runCatching { keyStore.containsAlias(KEY_ALIAS) }.getOrDefault(false)
         return EncryptionStatus(
             algorithm = "AES-256-GCM",
             keyStorage = "Android Keystore",
@@ -98,7 +104,7 @@ class CryptoManager {
      */
     fun decrypt(encodedPayload: String): String? {
         if (encodedPayload.isEmpty()) return null
-        return runCatching {
+        return try {
             val raw = Base64.decode(encodedPayload, Base64.NO_WRAP)
             if (raw.size < 1 + GCM_IV_LENGTH + 16) return null
             val buffer = ByteBuffer.wrap(raw)
@@ -112,12 +118,24 @@ class CryptoManager {
             val cipher = Cipher.getInstance(TRANSFORMATION)
             cipher.init(Cipher.DECRYPT_MODE, getOrCreateMasterKey(), GCMParameterSpec(GCM_TAG_BITS, iv))
             String(cipher.doFinal(cipherBytes), StandardCharsets.UTF_8)
-        }.getOrNull()
+        } catch (e: java.security.InvalidKeyException) {
+            cachedMasterKey = null
+            null
+        } catch (e: java.security.KeyStoreException) {
+            cachedMasterKey = null
+            null
+        } catch (e: java.security.UnrecoverableKeyException) {
+            cachedMasterKey = null
+            null
+        } catch (_: Throwable) {
+            null
+        }
     }
 
     /** Cryptographic erasure: deletes the master key from Android Keystore. */
     @Synchronized
     fun destroyKeyAndRegenerate() {
+        cachedMasterKey = null
         runCatching {
             if (keyStore.containsAlias(KEY_ALIAS)) {
                 keyStore.deleteEntry(KEY_ALIAS)

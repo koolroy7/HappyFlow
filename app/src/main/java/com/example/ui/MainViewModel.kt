@@ -32,14 +32,22 @@ import com.example.location.RegionLocationHelper
 import com.example.security.CryptoManager
 import com.example.ui.theme.AppThemeMode
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 enum class MoonPhaseTab { TODAY, CALENDAR, INSIGHTS, PROFILE, PRIVACY }
 
@@ -98,21 +106,36 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     init {
         viewModelScope.launch(Dispatchers.IO) {
-            crypto.getStatus()
-            val prefs = prefsStore.preferences.first()
-            BackupScheduler.syncSchedule(
-                context = getApplication(),
-                enabled = prefs.backupEnabled,
-                hasPassphrase = prefs.hasBackupPassphrase,
-                frequency = prefs.backupFrequency,
-                wifiOnly = prefs.backupWifiOnly
-            )
+            runCatching {
+                val prefs = withTimeoutOrNull(2_500L) {
+                    prefsStore.preferences.first()
+                } ?: return@runCatching
+                BackupScheduler.syncSchedule(
+                    context = getApplication(),
+                    enabled = prefs.backupEnabled,
+                    hasPassphrase = prefs.hasBackupPassphrase,
+                    frequency = prefs.backupFrequency,
+                    wifiOnly = prefs.backupWifiOnly
+                )
+            }
         }
     }
 
+    private val safePrefsFlow: Flow<AppPreferences> = flow {
+        val initial = runCatching {
+            withTimeoutOrNull(2_500L) { prefsStore.preferences.first() }
+        }.getOrNull() ?: AppPreferences()
+        emit(initial)
+        emitAll(prefsStore.preferences.catch { emit(initial) })
+    }.distinctUntilChanged()
+
+    private val fastLogsFlow: Flow<List<DailyLog>> = repository.logsFlow
+        .onStart { emit(emptyList()) }
+        .catch { emit(emptyList()) }
+
     val uiState: StateFlow<MainUiState> = combine(
-        prefsStore.preferences,
-        repository.logsFlow,
+        safePrefsFlow,
+        fastLogsFlow,
         _today,
         combine(
             _selectedTab,
@@ -147,11 +170,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             sec.locked ?: true
         }
 
-        val prediction = CyclePredictionEngine.analyze(
-            logs = logs,
-            config = prefs.cycleConfig,
-            today = today
-        )
+        val prediction = runCatching {
+            CyclePredictionEngine.analyze(
+                logs = logs,
+                config = prefs.cycleConfig,
+                today = today
+            )
+        }.getOrElse {
+            CyclePredictionEngine.analyze(emptyList(), prefs.cycleConfig, today)
+        }
         MainUiState(
             isReady = true,
             isLocked = effectiveLocked,
@@ -172,11 +199,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             showGoogleSetupDialog = sec.backup.showGoogleSetupDialog,
             showStartupGooglePrompt = sec.showStartupGooglePrompt
         )
-    }.stateIn(
-        scope = viewModelScope,
-        started = SharingStarted.WhileSubscribed(5000),
-        initialValue = MainUiState()
-    )
+    }
+        .catch { emit(MainUiState(isReady = true)) }
+        .flowOn(Dispatchers.Default)
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5000),
+            initialValue = MainUiState()
+        )
 
     fun openOnboardingSetup() {
         _showSetupScreen.value = true

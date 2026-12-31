@@ -2,9 +2,11 @@ package com.example.data
 
 import android.content.Context
 import androidx.datastore.core.DataStore
+import androidx.datastore.core.handlers.ReplaceFileCorruptionHandler
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
@@ -17,11 +19,14 @@ import com.example.domain.IndiaRegion
 import com.example.domain.SeasonPreference
 import com.example.domain.UserProfile
 import com.example.ui.theme.AppThemeMode
+import java.io.IOException
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.map
 
 private val Context.moonPhasePrefs: DataStore<Preferences> by preferencesDataStore(
-    name = "moonphase_settings"
+    name = "moonphase_settings",
+    corruptionHandler = ReplaceFileCorruptionHandler { emptyPreferences() }
 )
 
 data class AppPreferences(
@@ -56,7 +61,11 @@ data class AppPreferences(
 
 class PreferencesStore(private val context: Context) {
 
-    val preferences: Flow<AppPreferences> = context.moonPhasePrefs.data.map { prefs ->
+    val preferences: Flow<AppPreferences> = context.moonPhasePrefs.data
+        .catch { e ->
+            if (e is IOException) emit(emptyPreferences()) else throw e
+        }
+        .map { prefs ->
         val themeStr = prefs[KEY_THEME_MODE] ?: AppThemeMode.SYSTEM.name
         val theme = AppThemeMode.entries.firstOrNull { it.name == themeStr } ?: AppThemeMode.SYSTEM
         val name = (prefs[KEY_DISPLAY_NAME] ?: "").trim()
