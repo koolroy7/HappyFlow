@@ -258,6 +258,14 @@ fun PrivacyScreen(
                             color = cs.onSurfaceVariant
                         )
 
+                        if (preferences.backupEnabled && preferences.lastBackupAtMillis == 0L) {
+                            Text(
+                                text = "Tap Back Up to save your $totalSavedDays day${if (totalSavedDays == 1) "" else "s"} to this account. Restore will find it anytime after your first backup.",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = cs.primary
+                            )
+                        }
+
                         if (preferences.lastBackupStatus.isNotBlank() && preferences.backupEnabled) {
                             Text(
                                 text = preferences.lastBackupStatus,
@@ -649,6 +657,7 @@ fun PrivacyScreen(
                             OutlinedButton(
                                 onClick = onExportBackup,
                                 shape = RoundedCornerShape(50),
+                                contentPadding = PaddingValues(horizontal = 12.dp),
                                 modifier = Modifier
                                     .weight(1f)
                                     .height(48.dp)
@@ -656,11 +665,12 @@ fun PrivacyScreen(
                             ) {
                                 Icon(Icons.Rounded.Download, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(modifier = Modifier.width(6.dp))
-                                Text("Save Backup", maxLines = 1)
+                                Text("Save Backup", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
                             }
                             OutlinedButton(
                                 onClick = onImportBackup,
                                 shape = RoundedCornerShape(50),
+                                contentPadding = PaddingValues(horizontal = 12.dp),
                                 modifier = Modifier
                                     .weight(1f)
                                     .height(48.dp)
@@ -668,7 +678,7 @@ fun PrivacyScreen(
                             ) {
                                 Icon(Icons.Rounded.Upload, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(modifier = Modifier.width(6.dp))
-                                Text("Restore", maxLines = 1)
+                                Text("Restore", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
                             }
                         }
                         Spacer(modifier = Modifier.height(4.dp))

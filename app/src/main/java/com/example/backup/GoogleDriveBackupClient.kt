@@ -150,19 +150,9 @@ class GoogleDriveBackupClient(private val context: Context) {
     }
 
     suspend fun findLatestBackup(accessToken: String): RemoteBackupInfo? = withContext(Dispatchers.IO) {
-        val exactQuery = URLEncoder.encode("name='$BACKUP_FILE_NAME' and trashed=false", "UTF-8")
-            .replace("+", "%20")
-        val exactMatch = queryAppDataFiles(accessToken, exactQuery)
-        if (exactMatch != null) return@withContext exactMatch
-
-        // Fallback: appDataFolder is strictly isolated to this app, so locate any non-trashed
-        // backup file even if it was saved under a different name.
-        val fallbackQuery = URLEncoder.encode("trashed=false", "UTF-8").replace("+", "%20")
-        queryAppDataFiles(accessToken, fallbackQuery)
-    }
-
-    private fun queryAppDataFiles(accessToken: String, encodedQuery: String): RemoteBackupInfo? {
-        val endpoint = "$DRIVE_API_BASE/files?spaces=appDataFolder&q=$encodedQuery&orderBy=modifiedTime%20desc&fields=files(id,name,modifiedTime,size)&pageSize=10"
+        // List this app's isolated appDataFolder directly (no q= filter or orderBy edge cases)
+        // and pick the newest non-trashed backup locally, preferring the canonical filename.
+        val endpoint = "$DRIVE_API_BASE/files?spaces=appDataFolder&fields=files(id,name,modifiedTime,size,trashed)&pageSize=50"
         val conn = openAuthorizedConnection(endpoint, "GET", accessToken)
         try {
             val code = conn.responseCode
@@ -170,23 +160,33 @@ class GoogleDriveBackupClient(private val context: Context) {
                 throw IllegalStateException(readErrorMessage(conn, "Couldn't check your Google backup right now."))
             }
             val body = conn.inputStream.bufferedReader(StandardCharsets.UTF_8).readText()
-            val files = JSONObject(body).optJSONArray("files") ?: return null
-            if (files.length() == 0) return null
-            var chosen = files.getJSONObject(0)
-            for (i in 0 until files.length()) {
-                val candidate = files.getJSONObject(i)
-                val name = candidate.optString("name", "")
-                if (name.endsWith(".json", ignoreCase = true)) {
-                    chosen = candidate
-                    break
+            val files = JSONObject(body).optJSONArray("files") ?: return@withContext null
+            if (files.length() == 0) return@withContext null
+
+            val candidates = buildList {
+                for (i in 0 until files.length()) {
+                    val obj = files.optJSONObject(i) ?: continue
+                    val id = obj.optString("id").takeIf { it.isNotBlank() } ?: continue
+                    val trashed = obj.optBoolean("trashed", false)
+                    val name = obj.optString("name", BACKUP_FILE_NAME)
+                    val modified = parseIsoTimestamp(obj.optString("modifiedTime"))
+                    val size = obj.optString("size").toLongOrNull() ?: 0L
+                    add(Triple(RemoteBackupInfo(id, name, modified, size), trashed, name))
                 }
-            }
-            return RemoteBackupInfo(
-                fileId = chosen.getString("id"),
-                name = chosen.optString("name", BACKUP_FILE_NAME),
-                modifiedAtMillis = parseIsoTimestamp(chosen.optString("modifiedTime")),
-                sizeBytes = chosen.optString("size").toLongOrNull() ?: 0L
-            )
+            }.filter { !it.second }
+            if (candidates.isEmpty()) return@withContext null
+
+            val best = candidates.sortedWith(
+                compareByDescending<Triple<RemoteBackupInfo, Boolean, String>> {
+                    it.third.equals(BACKUP_FILE_NAME, ignoreCase = true)
+                }.thenByDescending {
+                    it.third.endsWith(".json", ignoreCase = true)
+                }.thenByDescending {
+                    it.first.modifiedAtMillis
+                }
+            ).firstOrNull()?.first
+
+            best
         } finally {
             conn.disconnect()
         }

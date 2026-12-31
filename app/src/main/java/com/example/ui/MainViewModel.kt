@@ -664,7 +664,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun saveBackupPassphrase(passphrase: String) {
         _showPassphraseDialog.value = false
         viewModelScope.launch(Dispatchers.Default) {
-            val wrapped = crypto.encrypt(passphrase)
+            val wrapped = runCatching { crypto.encrypt(passphrase) }.getOrNull()
+            if (wrapped.isNullOrBlank()) {
+                _statusMessage.value = "Couldn't save your passphrase right now. Please try again."
+                return@launch
+            }
             prefsStore.saveWrappedBackupPassphrase(wrapped)
             val prefs = prefsStore.preferences.first()
             BackupScheduler.syncSchedule(
@@ -674,9 +678,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 frequency = prefs.backupFrequency,
                 wifiOnly = prefs.backupWifiOnly
             )
-            _statusMessage.value = "Backup passphrase saved securely"
             if (prefs.backupEnabled) {
+                _statusMessage.value = "Passphrase saved — backing up now..."
                 startDriveAuthorization(PendingDriveAction.BACKUP_NOW)
+            } else {
+                _statusMessage.value = "Backup passphrase saved securely"
             }
         }
     }
@@ -900,8 +906,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             count
         }.onSuccess { count ->
             _statusMessage.value = "Backup updated ($count day${if (count == 1) "" else "s"})"
-        }.onFailure {
-            val msg = "Couldn't update your Google backup right now"
+        }.onFailure { err ->
+            val msg = err.localizedMessage?.takeIf {
+                it.contains("reconnect", ignoreCase = true) ||
+                    it.contains("isn't ready", ignoreCase = true) ||
+                    it.contains("busy", ignoreCase = true) ||
+                    it.contains("found", ignoreCase = true)
+            } ?: "Couldn't update your Google backup right now"
             prefsStore.recordBackupStatus(msg)
             _statusMessage.value = msg
         }

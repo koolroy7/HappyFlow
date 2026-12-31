@@ -634,6 +634,8 @@ class MainActivity : ComponentActivity() {
 
                 if (state.showPassphraseDialog) {
                     BackupPassphraseDialog(
+                        title = if (state.preferences.backupEnabled) "Protect & Back Up" else "Set Backup Passphrase",
+                        confirmLabel = if (state.preferences.backupEnabled) "Save & Back Up" else "Save Passphrase",
                         onDismiss = viewModel::closePassphraseDialog,
                         onConfirm = viewModel::saveBackupPassphrase
                     )
