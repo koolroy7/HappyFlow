@@ -176,7 +176,11 @@ fun PrivacyScreen(
                                     .padding(horizontal = 10.dp, vertical = 4.dp)
                             ) {
                                 Text(
-                                    text = if (preferences.backupEnabled) "Backed Up & Private" else "On This Device",
+                                    text = when {
+                                        preferences.backupEnabled && preferences.lastBackupAtMillis > 0L -> "Backed Up & Private"
+                                        preferences.backupEnabled -> "Connected · Not Backed Up"
+                                        else -> "On This Device"
+                                    },
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MoonlitRosePrimary,
                                     fontWeight = FontWeight.SemiBold
@@ -287,6 +291,7 @@ fun PrivacyScreen(
                                     onClick = onBackUpNow,
                                     enabled = !isBackupBusy,
                                     shape = RoundedCornerShape(50),
+                                    contentPadding = PaddingValues(horizontal = 12.dp),
                                     modifier = Modifier
                                         .weight(1f)
                                         .height(48.dp)
@@ -294,12 +299,13 @@ fun PrivacyScreen(
                                 ) {
                                     Icon(Icons.Rounded.CloudUpload, contentDescription = null, modifier = Modifier.size(16.dp))
                                     Spacer(modifier = Modifier.width(6.dp))
-                                    Text("Back Up Now", maxLines = 1)
+                                    Text("Back Up", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
                                 }
                                 OutlinedButton(
                                     onClick = onCheckRestoreNow,
                                     enabled = !isBackupBusy,
                                     shape = RoundedCornerShape(50),
+                                    contentPadding = PaddingValues(horizontal = 12.dp),
                                     modifier = Modifier
                                         .weight(1f)
                                         .height(48.dp)
@@ -307,13 +313,14 @@ fun PrivacyScreen(
                                 ) {
                                     Icon(Icons.Rounded.Restore, contentDescription = null, modifier = Modifier.size(16.dp))
                                     Spacer(modifier = Modifier.width(6.dp))
-                                    Text("Restore", maxLines = 1)
+                                    Text("Restore", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
                                 }
                             }
 
                             OutlinedButton(
                                 onClick = onSetBackupPassphraseClick,
                                 shape = RoundedCornerShape(50),
+                                contentPadding = PaddingValues(horizontal = 14.dp),
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .height(46.dp)
@@ -321,7 +328,9 @@ fun PrivacyScreen(
                                 Icon(Icons.Rounded.Key, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(modifier = Modifier.width(6.dp))
                                 Text(
-                                    if (preferences.hasBackupPassphrase) "Change Backup Passphrase" else "Set Backup Passphrase"
+                                    text = if (preferences.hasBackupPassphrase) "Change Backup Passphrase" else "Set Backup Passphrase",
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                             }
 

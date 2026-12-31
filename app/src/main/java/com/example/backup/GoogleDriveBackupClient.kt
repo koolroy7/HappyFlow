@@ -150,8 +150,19 @@ class GoogleDriveBackupClient(private val context: Context) {
     }
 
     suspend fun findLatestBackup(accessToken: String): RemoteBackupInfo? = withContext(Dispatchers.IO) {
-        val query = URLEncoder.encode("name='$BACKUP_FILE_NAME' and trashed=false", "UTF-8")
-        val endpoint = "$DRIVE_API_BASE/files?spaces=appDataFolder&q=$query&orderBy=modifiedTime%20desc&fields=files(id,name,modifiedTime,size)&pageSize=5"
+        val exactQuery = URLEncoder.encode("name='$BACKUP_FILE_NAME' and trashed=false", "UTF-8")
+            .replace("+", "%20")
+        val exactMatch = queryAppDataFiles(accessToken, exactQuery)
+        if (exactMatch != null) return@withContext exactMatch
+
+        // Fallback: appDataFolder is strictly isolated to this app, so locate any non-trashed
+        // backup file even if it was saved under a different name.
+        val fallbackQuery = URLEncoder.encode("trashed=false", "UTF-8").replace("+", "%20")
+        queryAppDataFiles(accessToken, fallbackQuery)
+    }
+
+    private fun queryAppDataFiles(accessToken: String, encodedQuery: String): RemoteBackupInfo? {
+        val endpoint = "$DRIVE_API_BASE/files?spaces=appDataFolder&q=$encodedQuery&orderBy=modifiedTime%20desc&fields=files(id,name,modifiedTime,size)&pageSize=10"
         val conn = openAuthorizedConnection(endpoint, "GET", accessToken)
         try {
             val code = conn.responseCode
@@ -159,14 +170,22 @@ class GoogleDriveBackupClient(private val context: Context) {
                 throw IllegalStateException(readErrorMessage(conn, "Couldn't check your Google backup right now."))
             }
             val body = conn.inputStream.bufferedReader(StandardCharsets.UTF_8).readText()
-            val files = JSONObject(body).optJSONArray("files") ?: return@withContext null
-            if (files.length() == 0) return@withContext null
-            val fileObj = files.getJSONObject(0)
-            RemoteBackupInfo(
-                fileId = fileObj.getString("id"),
-                name = fileObj.optString("name", BACKUP_FILE_NAME),
-                modifiedAtMillis = parseIsoTimestamp(fileObj.optString("modifiedTime")),
-                sizeBytes = fileObj.optString("size").toLongOrNull() ?: 0L
+            val files = JSONObject(body).optJSONArray("files") ?: return null
+            if (files.length() == 0) return null
+            var chosen = files.getJSONObject(0)
+            for (i in 0 until files.length()) {
+                val candidate = files.getJSONObject(i)
+                val name = candidate.optString("name", "")
+                if (name.endsWith(".json", ignoreCase = true)) {
+                    chosen = candidate
+                    break
+                }
+            }
+            return RemoteBackupInfo(
+                fileId = chosen.getString("id"),
+                name = chosen.optString("name", BACKUP_FILE_NAME),
+                modifiedAtMillis = parseIsoTimestamp(chosen.optString("modifiedTime")),
+                sizeBytes = chosen.optString("size").toLongOrNull() ?: 0L
             )
         } finally {
             conn.disconnect()

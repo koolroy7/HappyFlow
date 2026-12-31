@@ -765,24 +765,34 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
         when (action) {
             PendingDriveAction.CONNECT_AND_CHECK -> {
-                val found = checkDriveForBackup(accessToken, label, alwaysPrompt = true)
+                val result = checkDriveForBackup(accessToken, label, alwaysPrompt = true)
                 _isBackupBusy.value = false
-                if (!found) {
-                    val currentPrefs = prefsStore.preferences.first()
-                    if (!currentPrefs.hasBackupPassphrase) {
-                        _showPassphraseDialog.value = true
-                        _statusMessage.value = "Connected to $label — set a passphrase to protect backups"
-                    } else {
-                        _statusMessage.value = "Connected to $label"
+                when (result) {
+                    DriveCheckOutcome.Found -> Unit
+                    is DriveCheckOutcome.Error -> _statusMessage.value = result.message
+                    DriveCheckOutcome.NotFound -> {
+                        val currentPrefs = prefsStore.preferences.first()
+                        if (!currentPrefs.hasBackupPassphrase) {
+                            _showPassphraseDialog.value = true
+                            _statusMessage.value = "Connected to $label — set a passphrase to protect backups"
+                        } else {
+                            _statusMessage.value = "Connected to $label"
+                        }
                     }
                 }
             }
 
             PendingDriveAction.CHECK_RESTORE -> {
-                val found = checkDriveForBackup(accessToken, label, alwaysPrompt = true)
+                val result = checkDriveForBackup(accessToken, label, alwaysPrompt = true)
                 _isBackupBusy.value = false
-                if (!found) {
-                    _statusMessage.value = "No backup found on $label yet"
+                when (result) {
+                    DriveCheckOutcome.Found -> Unit
+                    DriveCheckOutcome.NotFound -> {
+                        _statusMessage.value = "No backup found on $label yet — tap Back Up to save your data"
+                    }
+                    is DriveCheckOutcome.Error -> {
+                        _statusMessage.value = result.message
+                    }
                 }
             }
 
@@ -793,37 +803,67 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    private sealed interface DriveCheckOutcome {
+        data object Found : DriveCheckOutcome
+        data object NotFound : DriveCheckOutcome
+        data class Error(val message: String) : DriveCheckOutcome
+    }
+
     private suspend fun checkDriveForBackup(
         accessToken: String,
         accountEmail: String?,
         alwaysPrompt: Boolean
-    ): Boolean {
+    ): DriveCheckOutcome {
         return runCatching {
-            val remote = driveClient.findLatestBackup(accessToken) ?: return false
+            val remote = driveClient.findLatestBackup(accessToken)
+                ?: return DriveCheckOutcome.NotFound
             val prefs = prefsStore.preferences.first()
             if (!alwaysPrompt) {
                 val isNewerThanLocal = remote.modifiedAtMillis > prefs.lastBackupAtMillis + 5_000L
                 val notDismissed = remote.modifiedAtMillis > prefs.dismissedRemoteBackupMillis
-                if (!isNewerThanLocal || !notDismissed) return false
+                if (!isNewerThanLocal || !notDismissed) return DriveCheckOutcome.NotFound
             }
             val envelopeJson = driveClient.downloadBackup(accessToken, remote.fileId)
-            val meta = BackupCrypto.peekMetadata(envelopeJson)
-                ?: throw IllegalArgumentException("This backup file can't be read right now")
+            val cleaned = envelopeJson.trimStart('\uFEFF').trim()
+            val meta = BackupCrypto.peekMetadata(cleaned)
+            val sourceLabel = accountEmail?.takeIf { it.isNotBlank() } ?: "your Google Account"
+            if (meta != null) {
+                _restorePrompt.value = RestorePromptState(
+                    sourceLabel = sourceLabel,
+                    encryptedEnvelopeJson = cleaned,
+                    createdAtMillis = meta.createdAtMillis.takeIf { it > 0L } ?: remote.modifiedAtMillis,
+                    entryCount = meta.entryCount,
+                    remoteFileId = remote.fileId,
+                    remoteModifiedAtMillis = remote.modifiedAtMillis,
+                    needsPassphrase = !prefs.hasBackupPassphrase,
+                    isEncrypted = true
+                )
+                return DriveCheckOutcome.Found
+            }
+            val plainMeta = runCatching {
+                val root = org.json.JSONObject(cleaned)
+                val logs = root.optJSONArray("logs") ?: return@runCatching null
+                root.optLong("exportedAtMillis", 0L).coerceAtLeast(0L) to logs.length()
+            }.getOrNull() ?: throw IllegalArgumentException("This backup file can't be read right now.")
             _restorePrompt.value = RestorePromptState(
-                sourceLabel = accountEmail?.takeIf { it.isNotBlank() } ?: "your Google Account",
-                encryptedEnvelopeJson = envelopeJson,
-                createdAtMillis = meta.createdAtMillis.takeIf { it > 0L } ?: remote.modifiedAtMillis,
-                entryCount = meta.entryCount,
+                sourceLabel = sourceLabel,
+                encryptedEnvelopeJson = cleaned,
+                createdAtMillis = plainMeta.first.takeIf { it > 0L } ?: remote.modifiedAtMillis,
+                entryCount = plainMeta.second,
                 remoteFileId = remote.fileId,
                 remoteModifiedAtMillis = remote.modifiedAtMillis,
-                needsPassphrase = !prefs.hasBackupPassphrase
+                needsPassphrase = false,
+                isEncrypted = false
             )
-            true
-        }.getOrElse {
-            if (alwaysPrompt) {
-                _statusMessage.value = "Couldn't check your Google backup right now"
-            }
-            false
+            DriveCheckOutcome.Found
+        }.getOrElse { err ->
+            val msg = err.localizedMessage?.takeIf {
+                it.contains("reconnect", ignoreCase = true) ||
+                    it.contains("isn't ready", ignoreCase = true) ||
+                    it.contains("busy", ignoreCase = true) ||
+                    it.contains("can't be read", ignoreCase = true)
+            } ?: "Couldn't check your Google backup right now. Please try again."
+            DriveCheckOutcome.Error(msg)
         }
     }
 
