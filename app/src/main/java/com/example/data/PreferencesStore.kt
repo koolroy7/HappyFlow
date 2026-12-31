@@ -56,7 +56,7 @@ data class AppPreferences(
 ) {
     val isPinEnabled: Boolean get() = pinHash.isNotBlank() && pinSalt.isNotBlank()
     val hasBackupPassphrase: Boolean get() = wrappedBackupPassphrase.isNotBlank()
-    val isGoogleBackupReady: Boolean get() = backupEnabled && hasBackupPassphrase
+    val isGoogleBackupReady: Boolean get() = backupEnabled
 }
 
 class PreferencesStore(private val context: Context) {
@@ -267,6 +267,10 @@ class PreferencesStore(private val context: Context) {
 
     suspend fun saveWrappedBackupPassphrase(cipherBase64: String) {
         context.moonPhasePrefs.edit { it[KEY_BACKUP_PASSPHRASE_CIPHER] = cipherBase64 }
+    }
+
+    suspend fun clearBackupPassphrase() {
+        context.moonPhasePrefs.edit { it.remove(KEY_BACKUP_PASSPHRASE_CIPHER) }
     }
 
     suspend fun recordBackupSuccess(fileId: String, timestampMillis: Long, entryCount: Int) {

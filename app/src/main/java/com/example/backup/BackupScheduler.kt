@@ -23,12 +23,12 @@ object BackupScheduler {
     fun syncSchedule(
         context: Context,
         enabled: Boolean,
-        hasPassphrase: Boolean,
+        hasPassphrase: Boolean = false,
         frequency: BackupFrequency,
         wifiOnly: Boolean
     ) {
         val wm = WorkManager.getInstance(context)
-        if (!enabled || !hasPassphrase) {
+        if (!enabled) {
             wm.cancelUniqueWork(PERIODIC_WORK_NAME)
             wm.cancelUniqueWork(ONE_TIME_WORK_NAME)
             return
@@ -73,11 +73,11 @@ object BackupScheduler {
     fun enqueueDebouncedSync(
         context: Context,
         enabled: Boolean,
-        hasPassphrase: Boolean,
+        hasPassphrase: Boolean = false,
         frequency: BackupFrequency,
         wifiOnly: Boolean
     ) {
-        if (!enabled || !hasPassphrase || frequency != BackupFrequency.ON_CHANGE) return
+        if (!enabled || frequency != BackupFrequency.ON_CHANGE) return
         val networkType = if (wifiOnly) NetworkType.UNMETERED else NetworkType.CONNECTED
         val constraints = Constraints.Builder()
             .setRequiredNetworkType(networkType)

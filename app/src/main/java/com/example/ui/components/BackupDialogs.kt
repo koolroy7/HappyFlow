@@ -43,8 +43,8 @@ fun formatBackupTimestamp(timestampMillis: Long): String {
 
 @Composable
 fun BackupPassphraseDialog(
-    title: String = "Set Backup Passphrase",
-    description: String = "Your Google backup is locked with your private passphrase before it leaves your phone. Keep it safe — you'll need it to restore on a new device.",
+    title: String = "Optional Backup Passphrase",
+    description: String = "Add a passphrase if you want extra lock protection on backups. Keep it safe — or cancel anytime to back up directly to your Google account without one.",
     confirmLabel: String = "Save Passphrase",
     onDismiss: () -> Unit,
     onConfirm: (String) -> Unit

@@ -610,11 +610,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun backUpToGoogleNow() {
-        val prefs = uiState.value.preferences
-        if (!prefs.hasBackupPassphrase) {
-            _showPassphraseDialog.value = true
-            return
-        }
         startDriveAuthorization(PendingDriveAction.BACKUP_NOW)
     }
 
@@ -684,6 +679,21 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             } else {
                 _statusMessage.value = "Backup passphrase saved securely"
             }
+        }
+    }
+
+    fun removeBackupPassphrase() {
+        viewModelScope.launch {
+            prefsStore.clearBackupPassphrase()
+            val prefs = prefsStore.preferences.first()
+            BackupScheduler.syncSchedule(
+                context = getApplication(),
+                enabled = prefs.backupEnabled,
+                hasPassphrase = false,
+                frequency = prefs.backupFrequency,
+                wifiOnly = prefs.backupWifiOnly
+            )
+            _statusMessage.value = "Passphrase removed — backups will save directly to Google"
         }
     }
 
@@ -873,23 +883,42 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    private suspend fun uploadBackupNow(accessToken: String, accountEmail: String?) {
+    private suspend fun uploadBackupNow(
+        accessToken: String,
+        accountEmail: String?,
+        connectedBanner: String? = null
+    ) {
         val prefs = prefsStore.preferences.first()
-        val passphrase = crypto.decrypt(prefs.wrappedBackupPassphrase)
-        if (passphrase.isNullOrBlank()) {
-            _showPassphraseDialog.value = true
-            return
+        val passphrase: String? = if (prefs.hasBackupPassphrase) {
+            val decrypted = crypto.decrypt(prefs.wrappedBackupPassphrase)
+            if (decrypted.isNullOrBlank()) {
+                val msg = "Couldn't unlock your saved passphrase. Tap Change or Remove Passphrase."
+                prefsStore.recordBackupStatus(msg)
+                _statusMessage.value = msg
+                return
+            }
+            decrypted
+        } else {
+            null
         }
         runCatching {
-            val (encryptedJson, count) = repository.exportEncryptedBackup(
-                config = prefs.cycleConfig,
-                displayName = prefs.displayName,
-                passphrase = passphrase,
-                profile = prefs.profile
-            )
+            val (payloadJson, count) = if (passphrase != null) {
+                repository.exportEncryptedBackup(
+                    config = prefs.cycleConfig,
+                    displayName = prefs.displayName,
+                    passphrase = passphrase,
+                    profile = prefs.profile
+                )
+            } else {
+                repository.exportJsonWithCount(
+                    config = prefs.cycleConfig,
+                    displayName = prefs.displayName,
+                    profile = prefs.profile
+                )
+            }
             val remote = driveClient.uploadBackup(
                 accessToken = accessToken,
-                encryptedEnvelopeJson = encryptedJson,
+                encryptedEnvelopeJson = payloadJson,
                 existingFileId = prefs.driveBackupFileId.takeIf { it.isNotBlank() }
             )
             if (!accountEmail.isNullOrBlank()) {
@@ -899,13 +928,18 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             BackupScheduler.syncSchedule(
                 context = getApplication(),
                 enabled = true,
-                hasPassphrase = true,
+                hasPassphrase = passphrase != null,
                 frequency = prefs.backupFrequency,
                 wifiOnly = prefs.backupWifiOnly
             )
             count
         }.onSuccess { count ->
-            _statusMessage.value = "Backup updated ($count day${if (count == 1) "" else "s"})"
+            val dayWord = if (count == 1) "day" else "days"
+            _statusMessage.value = if (connectedBanner != null) {
+                "$connectedBanner — backed up $count $dayWord"
+            } else {
+                "Backup updated ($count $dayWord)"
+            }
         }.onFailure { err ->
             val msg = err.localizedMessage?.takeIf {
                 it.contains("reconnect", ignoreCase = true) ||
@@ -931,6 +965,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     if (!prefs.onboardingCompleted) {
                         val updated = prefsStore.preferences.first()
                         prefsStore.completeOnboarding(updated.cycleConfig, updated.displayName)
+                    }
+                    if (prompt.remoteFileId != null) {
+                        prefsStore.recordBackupSuccess(
+                            fileId = prompt.remoteFileId,
+                            timestampMillis = prompt.remoteModifiedAtMillis.takeIf { it > 0L } ?: prompt.createdAtMillis,
+                            entryCount = count
+                        )
                     }
                     count
                 }.onSuccess { count ->

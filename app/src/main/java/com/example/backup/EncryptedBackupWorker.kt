@@ -22,15 +22,20 @@ class EncryptedBackupWorker(
     override suspend fun doWork(): Result {
         val prefsStore = PreferencesStore(applicationContext)
         val prefs = prefsStore.preferences.first()
-        if (!prefs.backupEnabled || prefs.wrappedBackupPassphrase.isBlank()) {
+        if (!prefs.backupEnabled) {
             return Result.success()
         }
 
         val crypto = CryptoManager()
-        val passphrase = crypto.decrypt(prefs.wrappedBackupPassphrase)
-        if (passphrase.isNullOrBlank()) {
-            prefsStore.recordBackupStatus("Passphrase needed — open Privacy to re-enable backup")
-            return Result.failure()
+        val passphrase: String? = if (prefs.wrappedBackupPassphrase.isNotBlank()) {
+            val decrypted = crypto.decrypt(prefs.wrappedBackupPassphrase)
+            if (decrypted.isNullOrBlank()) {
+                prefsStore.recordBackupStatus("Passphrase needed — open Privacy to update or remove it")
+                return Result.failure()
+            }
+            decrypted
+        } else {
+            null
         }
 
         val driveClient = GoogleDriveBackupClient(applicationContext)
@@ -39,15 +44,23 @@ class EncryptedBackupWorker(
                 val db = MoonPhaseDatabase.getInstance(applicationContext)
                 val repo = CycleRepository(db.dailyLogDao(), crypto, prefsStore)
                 runCatching {
-                    val (encryptedJson, count) = repo.exportEncryptedBackup(
-                        config = prefs.cycleConfig,
-                        displayName = prefs.displayName,
-                        passphrase = passphrase,
-                        profile = prefs.profile
-                    )
+                    val (payloadJson, count) = if (passphrase != null) {
+                        repo.exportEncryptedBackup(
+                            config = prefs.cycleConfig,
+                            displayName = prefs.displayName,
+                            passphrase = passphrase,
+                            profile = prefs.profile
+                        )
+                    } else {
+                        repo.exportJsonWithCount(
+                            config = prefs.cycleConfig,
+                            displayName = prefs.displayName,
+                            profile = prefs.profile
+                        )
+                    }
                     val remote = driveClient.uploadBackup(
                         accessToken = auth.accessToken,
-                        encryptedEnvelopeJson = encryptedJson,
+                        encryptedEnvelopeJson = payloadJson,
                         existingFileId = prefs.driveBackupFileId.takeIf { it.isNotBlank() }
                     )
                     val userInfo = driveClient.fetchGoogleUserInfo(auth.accessToken)

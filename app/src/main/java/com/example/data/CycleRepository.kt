@@ -146,6 +146,15 @@ class CycleRepository(
         root.toString(2)
     }
 
+    suspend fun exportJsonWithCount(
+        config: CycleConfig,
+        displayName: String = "",
+        profile: UserProfile? = null
+    ): Pair<String, Int> = withContext(Dispatchers.Default) {
+        val count = dao.getAllOnce().size
+        exportJson(config, displayName, profile) to count
+    }
+
     suspend fun exportEncryptedBackup(
         config: CycleConfig,
         displayName: String,

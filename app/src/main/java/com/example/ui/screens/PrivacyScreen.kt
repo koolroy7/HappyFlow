@@ -92,6 +92,7 @@ fun PrivacyScreen(
     onBackUpNow: () -> Unit,
     onCheckRestoreNow: () -> Unit,
     onSetBackupPassphraseClick: () -> Unit,
+    onRemoveBackupPassphrase: () -> Unit = {},
     onSetBackupFrequency: (BackupFrequency) -> Unit,
     onSetBackupWifiOnly: (Boolean) -> Unit,
     onSetPin: (String) -> Unit,
@@ -192,7 +193,7 @@ fun PrivacyScreen(
                                 color = WarmMoonlight
                             )
                             Text(
-                                text = "Your $totalSavedDays saved day${if (totalSavedDays == 1) "" else "s"} stay locked privately on your phone. Google backup is optional and protected with your own passphrase.",
+                                text = "Your $totalSavedDays saved day${if (totalSavedDays == 1) "" else "s"} stay locked privately on your phone. Google backup is optional and saved privately in your Google account.",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = WarmMoonlight.copy(alpha = 0.84f)
                             )
@@ -252,7 +253,7 @@ fun PrivacyScreen(
                                     "Last backup: ${formatBackupTimestamp(preferences.lastBackupAtMillis)}" +
                                     if (preferences.lastBackupEntryCount > 0) " (${preferences.lastBackupEntryCount} days)" else ""
                             } else {
-                                "Save a private copy of your logs to your Google account. Only your passphrase can open it."
+                                "Save a private copy of your logs to your Google account. Back up anytime — no passphrase needed."
                             },
                             style = MaterialTheme.typography.bodySmall,
                             color = cs.onSurfaceVariant
@@ -260,7 +261,7 @@ fun PrivacyScreen(
 
                         if (preferences.backupEnabled && preferences.lastBackupAtMillis == 0L) {
                             Text(
-                                text = "Tap Back Up to save your $totalSavedDays day${if (totalSavedDays == 1) "" else "s"} to this account. Restore will find it anytime after your first backup.",
+                                text = "Tap Back Up to save your $totalSavedDays day${if (totalSavedDays == 1) "" else "s"} to this account — no passphrase needed.",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = cs.primary
                             )
@@ -336,10 +337,16 @@ fun PrivacyScreen(
                                 Icon(Icons.Rounded.Key, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(modifier = Modifier.width(6.dp))
                                 Text(
-                                    text = if (preferences.hasBackupPassphrase) "Change Backup Passphrase" else "Set Backup Passphrase",
+                                    text = if (preferences.hasBackupPassphrase) "Change Backup Passphrase" else "Add Optional Passphrase",
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
+                            }
+
+                            if (preferences.hasBackupPassphrase) {
+                                TextButton(onClick = onRemoveBackupPassphrase) {
+                                    Text("Remove Passphrase (Back Up Directly)", color = cs.onSurfaceVariant)
+                                }
                             }
 
                             HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.4f))

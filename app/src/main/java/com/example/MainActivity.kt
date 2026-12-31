@@ -556,6 +556,7 @@ class MainActivity : ComponentActivity() {
                                                 onBackUpNow = viewModel::backUpToGoogleNow,
                                                 onCheckRestoreNow = viewModel::checkGoogleRestoreNow,
                                                 onSetBackupPassphraseClick = viewModel::openPassphraseDialog,
+                                                onRemoveBackupPassphrase = viewModel::removeBackupPassphrase,
                                                 onSetBackupFrequency = viewModel::setBackupFrequency,
                                                 onSetBackupWifiOnly = viewModel::setBackupWifiOnly,
                                                 onSetPin = viewModel::setPin,
@@ -634,7 +635,7 @@ class MainActivity : ComponentActivity() {
 
                 if (state.showPassphraseDialog) {
                     BackupPassphraseDialog(
-                        title = if (state.preferences.backupEnabled) "Protect & Back Up" else "Set Backup Passphrase",
+                        title = "Optional Backup Passphrase",
                         confirmLabel = if (state.preferences.backupEnabled) "Save & Back Up" else "Save Passphrase",
                         onDismiss = viewModel::closePassphraseDialog,
                         onConfirm = viewModel::saveBackupPassphrase
