@@ -69,6 +69,9 @@ import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.backup.BackupFrequency
 import com.example.data.AppPreferences
+import com.example.domain.IndianSeason
+import com.example.domain.SeasonPreference
+import com.example.ui.components.IndiaSeasonSelectorSection
 import com.example.ui.components.formatBackupTimestamp
 import com.example.ui.theme.AppThemeMode
 import com.example.ui.theme.LocalPhaseColors
@@ -79,6 +82,8 @@ import com.example.ui.theme.WarmMoonlight
 @Composable
 fun PrivacyScreen(
     preferences: AppPreferences,
+    activeSeason: IndianSeason = IndianSeason.WINTER,
+    hasLocationPermission: Boolean = false,
     totalSavedDays: Int,
     isBackupBusy: Boolean,
     onSetDisplayName: (String) -> Unit,
@@ -96,6 +101,8 @@ fun PrivacyScreen(
     onSetDiscreetHeader: (Boolean) -> Unit,
     onSetScreenshotProtection: (Boolean) -> Unit,
     onSetThemeMode: (AppThemeMode) -> Unit,
+    onSetSeasonPreference: (SeasonPreference) -> Unit = {},
+    onRequestLocation: () -> Unit = {},
     onUpdateCycleConfig: (Int, Int, Int) -> Unit,
     onExportBackup: () -> Unit,
     onImportBackup: () -> Unit,
@@ -124,27 +131,27 @@ fun PrivacyScreen(
                         color = cs.onBackground
                     )
                     Text(
-                        text = "Keep RosePhase cozy, quiet & just for you",
+                        text = "Keep Happy Flow cozy, quiet & just for you",
                         style = MaterialTheme.typography.bodySmall,
                         color = cs.onSurfaceVariant
                     )
                 }
             }
 
-            // Romantic Rose Sanctuary Hero
+            // Cozy Winter Snow Globe Sanctuary Hero
             item {
                 Card(
                     shape = MaterialTheme.shapes.extraLarge,
-                    colors = CardDefaults.cardColors(containerColor = VaultDeepBg),
+                    colors = CardDefaults.cardColors(containerColor = Color(0xFF102033)),
                     elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Box(modifier = Modifier.fillMaxWidth()) {
                         Image(
-                            painter = painterResource(id = R.drawable.img_rose_privacy),
+                            painter = painterResource(id = R.drawable.img_happyflow_privacy),
                             contentDescription = stringResource(id = R.string.cd_vault_illustration),
                             contentScale = ContentScale.Crop,
-                            alpha = 0.72f,
+                            alpha = 0.78f,
                             modifier = Modifier
                                 .matchParentSize()
                                 .clip(MaterialTheme.shapes.extraLarge)
@@ -154,7 +161,7 @@ fun PrivacyScreen(
                                 .matchParentSize()
                                 .background(
                                     Brush.horizontalGradient(
-                                        colors = listOf(Color(0xE81F0B14), Color(0x551F0B14))
+                                        colors = listOf(Color(0xE6102033), Color(0x44102033))
                                     )
                                 )
                         )
@@ -397,7 +404,7 @@ fun PrivacyScreen(
                             Text("App Lock", style = MaterialTheme.typography.titleMedium, color = cs.onSurface)
                         }
                         Text(
-                            text = "Lock RosePhase with a 4-digit PIN so only you can open it.",
+                            text = "Lock Happy Flow with a 4-digit PIN so only you can open it.",
                             style = MaterialTheme.typography.bodySmall,
                             color = cs.onSurfaceVariant
                         )
@@ -502,7 +509,7 @@ fun PrivacyScreen(
                         HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.4f))
                         SwitchRow(
                             title = "Short header title",
-                            subtitle = "Show “RP” instead of “RosePhase”",
+                            subtitle = "Show “HF” instead of “Happy Flow”",
                             checked = preferences.discreetHeader,
                             onCheckedChange = onSetDiscreetHeader
                         )
@@ -538,6 +545,17 @@ fun PrivacyScreen(
                                 }
                             }
                         }
+
+                        HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.4f))
+
+                        IndiaSeasonSelectorSection(
+                            activeSeason = activeSeason,
+                            region = preferences.indiaRegion,
+                            selectedPreference = preferences.seasonPreference,
+                            hasLocationPermission = hasLocationPermission,
+                            onSelectPreference = onSetSeasonPreference,
+                            onRequestLocation = onRequestLocation
+                        )
                     }
                 }
             }
@@ -682,7 +700,7 @@ fun PrivacyScreen(
             onDismissRequest = { showWipeConfirm = false },
             title = { Text("Erase All Data?") },
             text = {
-                Text("This removes all saved logs and resets RosePhase back to a fresh start. This cannot be undone.")
+                Text("This removes all saved logs and resets Happy Flow back to a fresh start. This cannot be undone.")
             },
             confirmButton = {
                 Button(
@@ -812,7 +830,7 @@ private fun SetPinDialog(
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
-                    "Choose a 4-digit PIN you'll remember. It keeps your RosePhase logs private whenever you open the app.",
+                    "Choose a 4-digit PIN you'll remember. It keeps your Happy Flow logs private whenever you open the app.",
                     style = MaterialTheme.typography.bodySmall
                 )
                 OutlinedTextField(

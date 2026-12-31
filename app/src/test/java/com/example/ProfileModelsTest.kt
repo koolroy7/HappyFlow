@@ -43,7 +43,7 @@ class ProfileModelsTest {
     fun userProfile_initialsAndFeetInchesFormatCleanly() {
         assertEquals("AK", UserProfile(name = "Ananya Kapoor").initials)
         assertEquals("AN", UserProfile(name = "Ananya").initials)
-        assertEquals("RP", UserProfile(name = "").initials)
+        assertEquals("HF", UserProfile(name = "").initials)
         assertEquals("5'4\"", BmiCalculator.formatFeetInches(162.5f))
     }
 

@@ -24,7 +24,11 @@ import com.example.domain.CyclePredictionEngine
 import com.example.domain.CyclePredictionResult
 import com.example.domain.DailyLog
 import com.example.domain.FlowLevel
+import com.example.domain.IndianSeason
+import com.example.domain.IndianSeasonEngine
+import com.example.domain.SeasonPreference
 import com.example.domain.UserProfile
+import com.example.location.RegionLocationHelper
 import com.example.security.CryptoManager
 import com.example.ui.theme.AppThemeMode
 import kotlinx.coroutines.Dispatchers
@@ -381,7 +385,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 triggerOnChangeBackup()
             }
             _showSetupScreen.value = false
-            _statusMessage.value = "Welcome to RosePhase, $cleanedName"
+            _statusMessage.value = "Welcome to Happy Flow, $cleanedName"
         }
     }
 
@@ -465,6 +469,39 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun setThemeMode(mode: AppThemeMode) {
         viewModelScope.launch { prefsStore.setThemeMode(mode) }
+    }
+
+    fun setSeasonPreference(preference: SeasonPreference) {
+        viewModelScope.launch {
+            prefsStore.setSeasonPreference(preference)
+            val label = if (preference == SeasonPreference.AUTO) {
+                val region = prefsStore.preferences.first().indiaRegion
+                val season = IndianSeasonEngine.detectSeason(CycleDate.today().month, region)
+                "Season theme: Auto (${season.label} • ${region.label})"
+            } else {
+                "Season theme: ${preference.label}"
+            }
+            _statusMessage.value = label
+        }
+    }
+
+    fun refreshIndiaRegionFromLocation(showFeedback: Boolean = false) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val detected = RegionLocationHelper.detectRegion(getApplication())
+            if (detected != null) {
+                prefsStore.setIndiaRegion(detected)
+                if (showFeedback) {
+                    val season = IndianSeasonEngine.detectSeason(CycleDate.today().month, detected)
+                    _statusMessage.value = "Region set to ${detected.label} • ${season.label}"
+                }
+            } else if (showFeedback) {
+                _statusMessage.value = "Using India's seasonal calendar"
+            }
+        }
+    }
+
+    fun markLocationPromptShown() {
+        viewModelScope.launch { prefsStore.setLocationPromptShown(true) }
     }
 
     fun setDiscreetHeader(enabled: Boolean) {
@@ -959,7 +996,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             )
             return
         }
-        _statusMessage.value = "That doesn't look like a RosePhase backup file"
+        _statusMessage.value = "That doesn't look like a Happy Flow backup file"
     }
 
     fun wipeAllData() {

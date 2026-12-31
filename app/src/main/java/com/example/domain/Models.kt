@@ -104,8 +104,8 @@ enum class CyclePhase(
         title = "Getting Started",
         shortTitle = "Setup",
         tagline = "Ready for your first bloom",
-        bodyNote = "Add a period start date so RosePhase can sketch your monthly rhythm and upcoming dates.",
-        selfCareTip = "Even one past period lets RosePhase gently map your calendar.",
+        bodyNote = "Add a period start date so Happy Flow can sketch your monthly rhythm and upcoming dates.",
+        selfCareTip = "Even one past period lets Happy Flow gently map your calendar.",
         nutritionFocus = "Stay cozy, hydrated, and jot down how you feel today."
     )
 }

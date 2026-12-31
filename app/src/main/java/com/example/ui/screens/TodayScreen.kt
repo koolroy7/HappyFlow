@@ -59,13 +59,18 @@ import com.example.domain.CycleDate
 import com.example.domain.CyclePhase
 import com.example.domain.CyclePredictionResult
 import com.example.domain.FlowLevel
-import com.example.domain.LunarCalculator
+import com.example.domain.IndiaRegion
+import com.example.domain.IndianSeason
+import com.example.domain.SeasonPreference
+import com.example.ui.components.AllSeasonsStrip
 import com.example.ui.components.CycleOrbitRing
 import com.example.ui.components.EncryptionBadgePill
-import com.example.ui.components.MoonPhaseGlyph
+import com.example.ui.components.SeasonAtmosphereCanvas
+import com.example.ui.components.SeasonBadgePill
 import com.example.ui.components.SmallLegendDot
 import com.example.ui.components.formatHoursCompact
 import com.example.ui.theme.LocalPhaseColors
+import com.example.ui.theme.LocalSeasonTheme
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -73,6 +78,10 @@ fun TodayScreen(
     prediction: CyclePredictionResult,
     discreetHeader: Boolean,
     displayName: String = "",
+    activeSeason: IndianSeason = IndianSeason.WINTER,
+    indiaRegion: IndiaRegion = IndiaRegion.ALL_INDIA,
+    seasonPreference: SeasonPreference = SeasonPreference.AUTO,
+    onSelectSeason: (SeasonPreference) -> Unit = {},
     onOpenLogEditor: (CycleDate) -> Unit,
     onQuickPeriodStart: () -> Unit,
     onQuickAddWater: () -> Unit,
@@ -82,8 +91,8 @@ fun TodayScreen(
 ) {
     val cs = MaterialTheme.colorScheme
     val phaseColors = LocalPhaseColors.current
+    val seasonTheme = LocalSeasonTheme.current
     val today = prediction.today
-    val moonInfo = remember(today) { LunarCalculator.phaseFor(today) }
     val greetingText = remember(displayName, discreetHeader) {
         if (discreetHeader) {
             ""
@@ -127,7 +136,10 @@ fun TodayScreen(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Column(modifier = Modifier.weight(1f)) {
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(3.dp)
+                    ) {
                         if (greetingText.isNotEmpty()) {
                             Text(
                                 text = greetingText,
@@ -138,21 +150,25 @@ fun TodayScreen(
                             )
                         }
                         Text(
-                            text = if (discreetHeader) "RP" else "RosePhase",
+                            text = if (discreetHeader) "HF" else "Happy Flow",
                             style = MaterialTheme.typography.headlineLarge,
                             color = cs.onBackground
                         )
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            MoonPhaseGlyph(moonInfo = moonInfo, size = 14.dp)
                             Text(
-                                text = "${today.formatFull()} • ${moonInfo.name}",
+                                text = today.formatFull(),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = cs.onSurfaceVariant,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
+                            )
+                            SeasonBadgePill(
+                                season = activeSeason,
+                                region = indiaRegion,
+                                onClick = onOpenPrivacy
                             )
                         }
                     }
@@ -164,7 +180,7 @@ fun TodayScreen(
                 }
             }
 
-            // Hero Cycle Orbit Card
+            // Hero Cycle Orbit Card with Snowman & Indian Seasonal Atmosphere
             item {
                 Card(
                     shape = MaterialTheme.shapes.extraLarge,
@@ -178,15 +194,15 @@ fun TodayScreen(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        // Romantic pink & crimson roses banner blending softly into card surface
+                        // Cheerful snowman spreading snow + live seasonal particle overlay
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(126.dp)
+                                .height(140.dp)
                                 .clip(RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp))
                         ) {
                             Image(
-                                painter = painterResource(id = R.drawable.img_rose_hero),
+                                painter = painterResource(id = R.drawable.img_happyflow_hero),
                                 contentDescription = stringResource(id = R.string.cd_moon_hero),
                                 contentScale = ContentScale.Crop,
                                 modifier = Modifier.fillMaxSize()
@@ -196,9 +212,17 @@ fun TodayScreen(
                                     .fillMaxSize()
                                     .background(
                                         Brush.verticalGradient(
-                                            colors = listOf(Color.Transparent, Color.Transparent, cs.surface)
+                                            colors = listOf(
+                                                seasonTheme.heroTintTop.copy(alpha = 0.3f),
+                                                Color.Transparent,
+                                                cs.surface
+                                            )
                                         )
                                     )
+                            )
+                            SeasonAtmosphereCanvas(
+                                season = activeSeason,
+                                modifier = Modifier.fillMaxSize()
                             )
                         }
 
@@ -216,6 +240,16 @@ fun TodayScreen(
                             SmallLegendDot(phaseColors.fertile, "Fertile")
                             SmallLegendDot(phaseColors.luteal, "Luteal")
                         }
+
+                        Spacer(modifier = Modifier.height(12.dp))
+
+                        // All 6 Indian seasons visible right inside the theme
+                        AllSeasonsStrip(
+                            activeSeason = activeSeason,
+                            selectedPreference = seasonPreference,
+                            onSelectSeason = onSelectSeason,
+                            modifier = Modifier.padding(horizontal = 16.dp)
+                        )
 
                         Spacer(modifier = Modifier.height(14.dp))
 

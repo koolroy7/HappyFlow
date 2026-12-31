@@ -13,6 +13,8 @@ import androidx.datastore.preferences.preferencesDataStore
 import com.example.backup.BackupFrequency
 import com.example.domain.BloodGroup
 import com.example.domain.CycleConfig
+import com.example.domain.IndiaRegion
+import com.example.domain.SeasonPreference
 import com.example.domain.UserProfile
 import com.example.ui.theme.AppThemeMode
 import kotlinx.coroutines.flow.Flow
@@ -28,6 +30,9 @@ data class AppPreferences(
     val profile: UserProfile = UserProfile(),
     val cycleConfig: CycleConfig = CycleConfig(),
     val themeMode: AppThemeMode = AppThemeMode.SYSTEM,
+    val seasonPreference: SeasonPreference = SeasonPreference.AUTO,
+    val indiaRegion: IndiaRegion = IndiaRegion.ALL_INDIA,
+    val locationPromptShown: Boolean = false,
     val discreetHeader: Boolean = false,
     val screenshotProtection: Boolean = false,
     val autoLockOnBackground: Boolean = true,
@@ -82,6 +87,9 @@ class PreferencesStore(private val context: Context) {
                 lutealPhaseLength = (prefs[KEY_LUTEAL_PHASE] ?: 14).coerceIn(10, 16)
             ),
             themeMode = theme,
+            seasonPreference = SeasonPreference.fromName(prefs[KEY_SEASON_PREF]),
+            indiaRegion = IndiaRegion.fromName(prefs[KEY_INDIA_REGION]),
+            locationPromptShown = prefs[KEY_LOCATION_PROMPT_SHOWN] ?: false,
             discreetHeader = prefs[KEY_DISCREET_HEADER] ?: false,
             screenshotProtection = prefs[KEY_SCREENSHOT_PROTECT] ?: false,
             autoLockOnBackground = prefs[KEY_AUTO_LOCK] ?: true,
@@ -182,6 +190,18 @@ class PreferencesStore(private val context: Context) {
         context.moonPhasePrefs.edit { it[KEY_THEME_MODE] = mode.name }
     }
 
+    suspend fun setSeasonPreference(preference: SeasonPreference) {
+        context.moonPhasePrefs.edit { it[KEY_SEASON_PREF] = preference.name }
+    }
+
+    suspend fun setIndiaRegion(region: IndiaRegion) {
+        context.moonPhasePrefs.edit { it[KEY_INDIA_REGION] = region.name }
+    }
+
+    suspend fun setLocationPromptShown(shown: Boolean) {
+        context.moonPhasePrefs.edit { it[KEY_LOCATION_PROMPT_SHOWN] = shown }
+    }
+
     suspend fun setDiscreetHeader(enabled: Boolean) {
         context.moonPhasePrefs.edit { it[KEY_DISCREET_HEADER] = enabled }
     }
@@ -279,6 +299,9 @@ class PreferencesStore(private val context: Context) {
         private val KEY_DEFAULT_PERIOD = intPreferencesKey("default_period_length")
         private val KEY_LUTEAL_PHASE = intPreferencesKey("luteal_phase_length")
         private val KEY_THEME_MODE = stringPreferencesKey("theme_mode")
+        private val KEY_SEASON_PREF = stringPreferencesKey("india_season_pref")
+        private val KEY_INDIA_REGION = stringPreferencesKey("india_region")
+        private val KEY_LOCATION_PROMPT_SHOWN = booleanPreferencesKey("location_prompt_shown")
         private val KEY_DISCREET_HEADER = booleanPreferencesKey("discreet_header")
         private val KEY_SCREENSHOT_PROTECT = booleanPreferencesKey("screenshot_protection")
         private val KEY_AUTO_LOCK = booleanPreferencesKey("auto_lock_bg")

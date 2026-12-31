@@ -66,10 +66,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.domain.CycleDate
-import com.example.domain.LunarCalculator
-import com.example.ui.components.MoonPhaseGlyph
+import com.example.domain.IndiaRegion
+import com.example.domain.IndianSeason
+import com.example.ui.components.SeasonAtmosphereCanvas
+import com.example.ui.components.seasonIcon
 import com.example.ui.theme.ChampagneGold
 import com.example.ui.theme.LocalPhaseColors
+import com.example.ui.theme.LocalSeasonTheme
 import java.util.Calendar
 
 fun timeOfDayGreeting(hourOfDay: Int = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)): String =
@@ -82,14 +85,15 @@ fun timeOfDayGreeting(hourOfDay: Int = Calendar.getInstance().get(Calendar.HOUR_
 
 @Composable
 fun WelcomeScreen(
+    activeSeason: IndianSeason = IndianSeason.WINTER,
+    indiaRegion: IndiaRegion = IndiaRegion.ALL_INDIA,
     onGetStarted: () -> Unit,
     onRestoreFromGoogle: () -> Unit,
     onRestoreFromFile: () -> Unit
 ) {
     val cs = MaterialTheme.colorScheme
     val verified = LocalPhaseColors.current.verified
-    val today = remember { CycleDate.today() }
-    val moonInfo = remember(today) { LunarCalculator.phaseFor(today) }
+    val seasonTheme = LocalSeasonTheme.current
     val greeting = remember { timeOfDayGreeting() }
 
     var contentVisible by remember { mutableStateOf(false) }
@@ -121,14 +125,14 @@ fun WelcomeScreen(
                 .padding(bottom = 24.dp),
             verticalArrangement = Arrangement.SpaceBetween
         ) {
-            // Romantic pink & crimson rose hero header with soft drifting sparkles
+            // Cheerful snowman hero header with live Indian seasonal atmosphere
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(310.dp)
             ) {
                 Image(
-                    painter = painterResource(id = R.drawable.img_rose_hero),
+                    painter = painterResource(id = R.drawable.img_happyflow_hero),
                     contentDescription = stringResource(id = R.string.cd_moon_hero),
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxSize()
@@ -139,28 +143,20 @@ fun WelcomeScreen(
                         .background(
                             Brush.verticalGradient(
                                 colors = listOf(
-                                    Color(0x55240B15),
-                                    Color(0x1E240B15),
+                                    seasonTheme.heroTintTop,
+                                    seasonTheme.heroTintMid,
                                     cs.background.copy(alpha = 0.86f),
                                     cs.background
                                 )
                             )
                         )
                 )
-                Canvas(modifier = Modifier.fillMaxSize()) {
-                    val stars = listOf(
-                        Offset(size.width * 0.14f, size.height * 0.22f) to 2.8f,
-                        Offset(size.width * 0.84f, size.height * 0.18f) to 3.4f,
-                        Offset(size.width * 0.72f, size.height * 0.34f) to 2.1f,
-                        Offset(size.width * 0.26f, size.height * 0.42f) to 2.2f
-                    )
-                    stars.forEachIndexed { idx, (pos, radius) ->
-                        val a = if (idx % 2 == 0) twinkleAlpha else (1.15f - twinkleAlpha).coerceIn(0.2f, 0.9f)
-                        drawCircle(color = Color(0xFFFFD6E2).copy(alpha = a), radius = radius.dp.toPx(), center = pos)
-                    }
-                }
+                SeasonAtmosphereCanvas(
+                    season = activeSeason,
+                    modifier = Modifier.fillMaxSize()
+                )
 
-                // Today's real moon phase pill
+                // Active Indian season & region pill
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -169,15 +165,20 @@ fun WelcomeScreen(
                         .statusBarsPadding()
                         .padding(horizontal = 20.dp, vertical = 14.dp)
                         .clip(RoundedCornerShape(50))
-                        .background(Color(0xAA290D18))
-                        .border(1.dp, Color(0xFFFFB8CC).copy(alpha = 0.28f), RoundedCornerShape(50))
+                        .background(Color(0xB3152942))
+                        .border(1.dp, Color.White.copy(alpha = 0.25f), RoundedCornerShape(50))
                         .padding(horizontal = 12.dp, vertical = 6.dp)
                 ) {
-                    MoonPhaseGlyph(moonInfo = moonInfo, size = 14.dp)
+                    Icon(
+                        imageVector = seasonIcon(activeSeason),
+                        contentDescription = null,
+                        tint = seasonTheme.particleColor,
+                        modifier = Modifier.size(14.dp)
+                    )
                     Text(
-                        text = "${moonInfo.name} • ${moonInfo.illuminationPercent}%",
+                        text = "${activeSeason.label} • ${indiaRegion.label}",
                         style = MaterialTheme.typography.labelSmall,
-                        color = Color(0xFFFDEEF2)
+                        color = Color(0xFFF4F8FC)
                     )
                 }
 
@@ -193,13 +194,13 @@ fun WelcomeScreen(
                     )
                     Spacer(modifier = Modifier.height(2.dp))
                     Text(
-                        text = "RosePhase",
+                        text = "Happy Flow",
                         style = MaterialTheme.typography.displayLarge,
                         color = cs.onBackground
                     )
                     Spacer(modifier = Modifier.height(6.dp))
                     Text(
-                        text = "Your calm, private cycle sanctuary — safely locked on your phone and backed up only when you choose.",
+                        text = "Your calm, joyful cycle sanctuary — tuned to India's seasons, locked on your phone, and backed up only when you choose.",
                         style = MaterialTheme.typography.bodyLarge,
                         color = cs.onSurfaceVariant
                     )

@@ -57,7 +57,7 @@ data class UserProfile(
         get() {
             val parts = name.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
             return when {
-                parts.isEmpty() -> "RP"
+                parts.isEmpty() -> "HF"
                 parts.size == 1 -> parts[0].take(2).uppercase()
                 else -> "${parts.first().first()}${parts.last().first()}".uppercase()
             }

@@ -105,7 +105,7 @@ fun OnboardingScreen(
                     .height(235.dp)
             ) {
                 Image(
-                    painter = painterResource(id = R.drawable.img_rose_hero),
+                    painter = painterResource(id = R.drawable.img_happyflow_hero),
                     contentDescription = stringResource(id = R.string.cd_moon_hero),
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxSize()
@@ -116,8 +116,8 @@ fun OnboardingScreen(
                         .background(
                             Brush.verticalGradient(
                                 colors = listOf(
-                                    Color(0x55240B15),
-                                    Color(0x22240B15),
+                                    Color(0x5512263C),
+                                    Color(0x2212263C),
                                     cs.background
                                 )
                             )
@@ -145,7 +145,7 @@ fun OnboardingScreen(
                         .padding(horizontal = 24.dp, vertical = 14.dp)
                 ) {
                     Text(
-                        text = "Personalize RosePhase",
+                        text = "Personalize Happy Flow",
                         style = MaterialTheme.typography.displayMedium,
                         color = cs.onBackground
                     )
@@ -251,7 +251,7 @@ fun OnboardingScreen(
                             color = cs.onSurface
                         )
                         Text(
-                            text = "These defaults shape your first forecast. Every new period you log helps RosePhase know your rhythm better.",
+                            text = "These defaults shape your first forecast. Every new period you log helps Happy Flow know your rhythm better.",
                             style = MaterialTheme.typography.bodySmall,
                             color = cs.onSurfaceVariant
                         )

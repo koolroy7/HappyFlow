@@ -6,6 +6,9 @@
          Google Drive appDataFolder backups. No analytics, ads, or third-party servers. -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- Coarse location is used strictly on-device to pick your Indian seasonal theme.
+         Coordinates are never stored or uploaded. -->
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
 
     <application
         android:allowBackup="false"

@@ -156,7 +156,7 @@ fun InsightsScreen(
                         }
 
                         Text(
-                            text = "RosePhase learns gently from your recent cycles to keep upcoming dates helpful and accurate.",
+                            text = "Happy Flow learns gently from your recent cycles to keep upcoming dates helpful and accurate.",
                             style = MaterialTheme.typography.bodySmall,
                             color = cs.onSurfaceVariant
                         )

@@ -1,5 +1,6 @@
 package com.example
 
+import android.Manifest
 import android.app.Activity
 import android.content.Context
 import android.net.Uri
@@ -57,8 +58,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -71,6 +74,8 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.domain.CycleDate
+import com.example.domain.IndianSeasonEngine
+import com.example.location.RegionLocationHelper
 import com.example.ui.MainViewModel
 import com.example.ui.MoonPhaseTab
 import com.example.ui.components.BackupPassphraseDialog
@@ -184,7 +189,7 @@ class MainActivity : ComponentActivity() {
                             }
                         }.onSuccess { (fileName, text) ->
                             when {
-                                text == null -> snackbarHostState.showSnackbar("That file is too large to be a RosePhase backup")
+                                text == null -> snackbarHostState.showSnackbar("That file is too large to be a Happy Flow backup")
                                 text.isBlank() -> snackbarHostState.showSnackbar("That backup file is empty")
                                 else -> viewModel.importBackupJson(text, fileName)
                             }
@@ -192,6 +197,32 @@ class MainActivity : ComponentActivity() {
                             snackbarHostState.showSnackbar("Couldn't read that backup file")
                         }
                     }
+                }
+            }
+
+            // Coarse location permission for India regional seasonal themes (never stored/uploaded)
+            var hasLocationPermission by remember {
+                mutableStateOf(RegionLocationHelper.hasCoarseLocationPermission(context))
+            }
+            val locationPermissionLauncher = rememberLauncherForActivityResult(
+                contract = ActivityResultContracts.RequestPermission()
+            ) { granted ->
+                viewModel.clearExternalPickerSuppression()
+                hasLocationPermission = granted
+                if (granted) {
+                    viewModel.refreshIndiaRegionFromLocation(showFeedback = true)
+                } else {
+                    viewModel.refreshIndiaRegionFromLocation(showFeedback = false)
+                }
+            }
+            val requestCoarseLocation: () -> Unit = {
+                if (RegionLocationHelper.hasCoarseLocationPermission(context)) {
+                    hasLocationPermission = true
+                    viewModel.refreshIndiaRegionFromLocation(showFeedback = true)
+                } else {
+                    viewModel.markLocationPromptShown()
+                    viewModel.markLaunchingExternalPicker()
+                    locationPermissionLauncher.launch(Manifest.permission.ACCESS_COARSE_LOCATION)
                 }
             }
 
@@ -239,8 +270,53 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
+            // Refresh India climate region when permission is already granted;
+            // otherwise politely ask once after onboarding completes (when no other modal is open).
+            LaunchedEffect(
+                state.isReady,
+                state.isLocked,
+                state.preferences.onboardingCompleted,
+                state.preferences.locationPromptShown,
+                state.showStartupGooglePrompt,
+                state.restorePrompt,
+                state.showGoogleSetupDialog,
+                state.showPassphraseDialog,
+                hasLocationPermission
+            ) {
+                if (!state.isReady || state.isLocked) return@LaunchedEffect
+                if (hasLocationPermission) {
+                    viewModel.refreshIndiaRegionFromLocation(showFeedback = false)
+                } else if (
+                    state.preferences.onboardingCompleted &&
+                    !state.preferences.locationPromptShown &&
+                    state.preferences.displayName.isNotBlank() &&
+                    !state.showStartupGooglePrompt &&
+                    state.restorePrompt == null &&
+                    !state.showGoogleSetupDialog &&
+                    !state.showPassphraseDialog
+                ) {
+                    viewModel.markLocationPromptShown()
+                    viewModel.markLaunchingExternalPicker()
+                    locationPermissionLauncher.launch(Manifest.permission.ACCESS_COARSE_LOCATION)
+                }
+            }
+
+            val activeSeason = remember(
+                state.prediction.today,
+                state.preferences.indiaRegion,
+                state.preferences.seasonPreference
+            ) {
+                IndianSeasonEngine.resolveSeason(
+                    date = state.prediction.today,
+                    region = state.preferences.indiaRegion,
+                    preference = state.preferences.seasonPreference
+                )
+            }
+
             MoonPhaseTheme(
                 themeMode = state.preferences.themeMode,
+                season = activeSeason,
+                region = state.preferences.indiaRegion,
                 forceDarkSystemBars = state.isLocked
             ) {
                 Box(modifier = Modifier.fillMaxSize()) {
@@ -267,6 +343,8 @@ class MainActivity : ComponentActivity() {
 
                         !state.preferences.onboardingCompleted && !state.showSetupScreen -> {
                             WelcomeScreen(
+                                activeSeason = activeSeason,
+                                indiaRegion = state.preferences.indiaRegion,
                                 onGetStarted = viewModel::openOnboardingSetup,
                                 onRestoreFromGoogle = viewModel::checkGoogleRestoreNow,
                                 onRestoreFromFile = {
@@ -413,6 +491,10 @@ class MainActivity : ComponentActivity() {
                                                 prediction = state.prediction,
                                                 discreetHeader = state.preferences.discreetHeader,
                                                 displayName = state.preferences.displayName,
+                                                activeSeason = activeSeason,
+                                                indiaRegion = state.preferences.indiaRegion,
+                                                seasonPreference = state.preferences.seasonPreference,
+                                                onSelectSeason = viewModel::setSeasonPreference,
                                                 onOpenLogEditor = viewModel::openLogEditor,
                                                 onQuickPeriodStart = { viewModel.logQuickPeriodStart(state.prediction.today) },
                                                 onQuickAddWater = { viewModel.incrementWater(state.prediction.today) },
@@ -457,6 +539,8 @@ class MainActivity : ComponentActivity() {
 
                                             MoonPhaseTab.PRIVACY -> PrivacyScreen(
                                                 preferences = state.preferences,
+                                                activeSeason = activeSeason,
+                                                hasLocationPermission = hasLocationPermission,
                                                 totalSavedDays = state.totalSavedDays,
                                                 isBackupBusy = state.isBackupBusy,
                                                 onSetDisplayName = viewModel::setDisplayName,
@@ -474,11 +558,13 @@ class MainActivity : ComponentActivity() {
                                                 onSetDiscreetHeader = viewModel::setDiscreetHeader,
                                                 onSetScreenshotProtection = viewModel::setScreenshotProtection,
                                                 onSetThemeMode = viewModel::setThemeMode,
+                                                onSetSeasonPreference = viewModel::setSeasonPreference,
+                                                onRequestLocation = requestCoarseLocation,
                                                 onUpdateCycleConfig = viewModel::updateCycleConfig,
                                                 onExportBackup = {
                                                     val ext = if (state.preferences.hasBackupPassphrase) "enc.json" else "json"
                                                     viewModel.markLaunchingExternalPicker()
-                                                    exportLauncher.launch("rosephase-backup-${CycleDate.today().toIso()}.$ext")
+                                                    exportLauncher.launch("happyflow-backup-${CycleDate.today().toIso()}.$ext")
                                                 },
                                                 onImportBackup = {
                                                     viewModel.markLaunchingExternalPicker()

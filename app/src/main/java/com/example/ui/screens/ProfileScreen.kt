@@ -331,7 +331,7 @@ fun ProfileScreen(
 
                         if (bmi == null) {
                             Text(
-                                text = "Tap Edit to add your height and weight so RosePhase can calculate your BMI automatically.",
+                                text = "Tap Edit to add your height and weight so Happy Flow can calculate your BMI automatically.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = cs.onSurfaceVariant
                             )
