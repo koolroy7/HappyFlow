@@ -2,9 +2,10 @@
 
 Direct download for the latest signed release APK built from `main`:
 
-- **Latest:** [HappyFlow-v1.5.1.apk](https://github.com/koolroy7/HappyFlow/raw/refs/heads/apk-builds/HappyFlow-v1.5.1.apk)
-  - Size: `2856237` bytes
-  - SHA-256: `fc2e0ef354a2983018fcf6c451fba847a0ad1e66758aa9194e852e7f66f66b15`
-  - Changes: Fixed startup buffering/loading hang (cached Android Keystore key, non-blocking launch flow, DataStore/Room error fallbacks, delayed spinner)
+- **Latest:** [HappyFlow-v1.5.2.apk](https://github.com/koolroy7/HappyFlow/raw/refs/heads/apk-builds/HappyFlow-v1.5.2.apk)
+  - Size: `2856241` bytes
+  - SHA-256: `95154e7899bf76ac92d3c4761418bb0908d73c45b84b6a8a0bf0318d5283082a`
+  - Changes: Fixed Privacy backup badge mismatch, clipped `Back Up` button, Drive check error overwrite bug, and `appDataFolder` fallback lookup
+- Previous: [HappyFlow-v1.5.1.apk](https://github.com/koolroy7/HappyFlow/raw/refs/heads/apk-builds/HappyFlow-v1.5.1.apk)
 - Previous: [HappyFlow-v1.5.0.apk](https://github.com/koolroy7/HappyFlow/raw/refs/heads/apk-builds/HappyFlow-v1.5.0.apk)
 - Previous: [RosePhase-v1.4.0.apk](https://github.com/koolroy7/HappyFlow/raw/refs/heads/apk-builds/RosePhase-v1.4.0.apk)
