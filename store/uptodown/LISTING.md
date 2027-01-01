@@ -4,10 +4,11 @@ Everything ready to copy-paste and upload in [Uptodown Developers Console](https
 
 ## Files to Upload
 
-- **APK (`v1.5.4`, 2.8 MB):** `HappyFlow-v1.5.4.apk`
-  - Direct download: https://github.com/koolroy7/HappyFlow/raw/refs/heads/apk-builds/HappyFlow-v1.5.4.apk
-  - SHA-256: `0a4928063320f12c8fe573330aec0053623efc4f3241ac1b663f97d9018ac659`
-  - Signing note: Currently signed with `debug.keystore` (`SHA-1: 4F:60:2C:0A:BC:BE:AA:C7:7E:73:36:41:10:3A:07:7F:0E:8D:DA:0B`) so existing installs and Google Sign-In upgrade seamlessly. Keep using the same keystore for future updates (or switch to a dedicated release keystore and add its SHA-1 to Google Cloud Console).
+- **APK (`v1.5.5`, 2.8 MB, release-signed):** `HappyFlow-v1.5.5.apk`
+  - Direct download: https://github.com/koolroy7/HappyFlow/raw/refs/heads/apk-builds/HappyFlow-v1.5.5.apk
+  - SHA-256: `bdb50d191bc9f91cb278df6a324b2fc596172955cadd8c09e4c810bd9e56f79b`
+  - Signing cert: `CN=Happy Flow, O=koolroy7, L=India, C=IN` (`SHA-1: EF:18:A4:F4:E0:A4:F7:3B:BB:DC:53:87:97:0B:F1:DD:ED:87:55:B9`) — dedicated PKCS12 release keystore (valid until May 2054). Keep the `.jks` file and password backed up privately; never commit them to Git.
+  - Note for Google Backup: Add the new release SHA-1 above as an Android OAuth client in Google Cloud Console (`com.aistudio.moonphase.xqvrmz`) before publishing so Google Drive backup works on `v1.5.5+`.
 - **App Icon (`512×512` PNG):** `store/uptodown/icon-512x512.png`
 - **Featured Banner (`1024×500` PNG):** `store/uptodown/feature-1024x500.png`
 - **Screenshots (vertical phone, recommended 4+):** Capture on your phone from **Welcome**, **Today** (showing all 6 Indian seasons), **Calendar**, **Trends/Insights**, and **Profile** or **Privacy**.
@@ -22,7 +23,7 @@ Everything ready to copy-paste and upload in [Uptodown Developers Console](https
 | **Operating System** | `Android` |
 | **Category** | `Health & Fitness` / `Wellness` (or `Lifestyle → Health`) |
 | **Package Name** | `com.aistudio.moonphase.xqvrmz` *(auto-filled on APK upload)* |
-| **Version** | `1.5.4` (`versionCode: 13`) |
+| **Version** | `1.5.5` (`versionCode: 14`) |
 | **Development Stage** | `Final Release` |
 | **Min SDK** | `24` (Android 7.0+) |
 | **Target SDK** | `37` |
@@ -61,9 +62,10 @@ Private cycle & wellness tracker with all 6 Indian season themes
 
 ---
 
-## Version Changelog (`1.5.4`)
+## Version Changelog (`1.5.5`)
 
 ```text
+- Signed with a dedicated production PKCS12 release certificate for store publishing.
 - Google Drive backup & restore now works in one tap without requiring a backup passphrase (optional passphrase lock remains available and removable).
 - Auto-backup when connecting a Google account with no existing backup, plus passphrase-free background sync schedules.
 - Faster, non-blocking app launch with cached Keystore key and safe startup fallbacks.
@@ -75,10 +77,10 @@ Private cycle & wellness tracker with all 6 Indian season themes
 
 ## Step-by-Step Upload Checklist
 
-1. Create a free developer account / sign in at **https://en.uptodown.com/developers-console**.
-2. Open **Apps → Add new app**.
-3. Upload **`HappyFlow-v1.5.4.apk`** (attached in this project or downloadable from GitHub above).
-4. Upload **`icon-512x512.png`** as the Icon and **`feature-1024x500.png`** as the Featured Image.
+1. Add the new release SHA-1 (`EF:18:A4:F4:E0:A4:F7:3B:BB:DC:53:87:97:0B:F1:DD:ED:87:55:B9`) as an Android OAuth client in Google Cloud Console (`com.aistudio.moonphase.xqvrmz`).
+2. Create a free developer account / sign in at **https://en.uptodown.com/developers-console**.
+3. Open **Apps → Add new app**.
+4. Upload **`HappyFlow-v1.5.5.apk`**, **`icon-512x512.png`** as the Icon, and **`feature-1024x500.png`** as the Featured Image.
 5. Paste the **General Information**, **Short Description**, **Full Description**, and **Changelog** from above.
-6. Upload 4+ vertical phone screenshots (Welcome, Today, Calendar, Trends, Profile/Privacy) and submit for review!
+6. Upload 4+ vertical phone screenshots (Welcome, Today, Calendar, Trends, Profile/Privacy) and submit for review.
 7. Uptodown automatically runs a VirusTotal security scan and reviews the listing before publishing.

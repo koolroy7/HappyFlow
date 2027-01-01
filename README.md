@@ -4,11 +4,11 @@ A warm, privacy-first Android cycle & wellness tracker dedicated to thoughtful e
 
 ## Latest Release Download
 
-- **Latest APK (v1.5.4):** [Download HappyFlow-v1.5.4.apk](https://github.com/koolroy7/HappyFlow/raw/refs/heads/apk-builds/HappyFlow-v1.5.4.apk)
+- **Latest Release-Signed APK (v1.5.5):** [Download HappyFlow-v1.5.5.apk](https://github.com/koolroy7/HappyFlow/raw/refs/heads/apk-builds/HappyFlow-v1.5.5.apk) *(dedicated release key; see [Uptodown Kit](store/uptodown/LISTING.md))*
 - **All APK Builds:** [apk-builds branch](https://github.com/koolroy7/HappyFlow/tree/apk-builds)
 - **Privacy Policy:** [PRIVACY.md](PRIVACY.md)
-- **Package ID:** `com.aistudio.moonphase.xqvrmz` (kept consistent across updates so Google Sign-In and existing data upgrade in place)
-- **SHA-256 (`v1.5.4`):** `0a4928063320f12c8fe573330aec0053623efc4f3241ac1b663f97d9018ac659`
+- **Package ID:** `com.aistudio.moonphase.xqvrmz` (kept consistent across updates)
+- **SHA-256 (`v1.5.5`):** `bdb50d191bc9f91cb278df6a324b2fc596172955cadd8c09e4c810bd9e56f79b`
 
 ## Features
 
