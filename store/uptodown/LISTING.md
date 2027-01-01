@@ -9,9 +9,14 @@ Everything ready to copy-paste and upload in [Uptodown Developers Console](https
   - SHA-256: `bdb50d191bc9f91cb278df6a324b2fc596172955cadd8c09e4c810bd9e56f79b`
   - Signing cert: `CN=Happy Flow, O=koolroy7, L=India, C=IN` (`SHA-1: EF:18:A4:F4:E0:A4:F7:3B:BB:DC:53:87:97:0B:F1:DD:ED:87:55:B9`) — dedicated PKCS12 release keystore (valid until May 2054). Keep the `.jks` file and password backed up privately; never commit them to Git.
   - Note for Google Backup: Add the new release SHA-1 above as an Android OAuth client in Google Cloud Console (`com.aistudio.moonphase.xqvrmz`) before publishing so Google Drive backup works on `v1.5.5+`.
-- **App Icon (`512×512` PNG):** `store/uptodown/icon-512x512.png`
-- **Featured Banner (`1024×500` PNG):** `store/uptodown/feature-1024x500.png`
-- **Screenshots (vertical phone, recommended 4+):** Capture on your phone from **Welcome**, **Today** (showing all 6 Indian seasons), **Calendar**, **Trends/Insights**, and **Profile** or **Privacy**.
+- **App Icon (`512×512`):** `store/uptodown/icon-512x512.png` (223 KB) or `store/uptodown/icon-512x512.jpg` (32 KB)
+- **Featured Banner (`1024×500` exact):** `store/uptodown/feature-1024x500.jpg` (**117 KB**, recommended!) or `store/uptodown/feature-1024x500.png` (**224 KB** compact PNG)
+- **Screenshots (`1080×2268` vertical JPEG, 5 ready):**
+  1. `store/uptodown/screenshots/01-welcome.jpg` — Welcome screen (Winter dark snowman hero)
+  2. `store/uptodown/screenshots/02-today-winter.jpg` — Today screen with cycle ring & Indian season strip
+  3. `store/uptodown/screenshots/03-calendar-spring.jpg` — Calendar view (Spring pink theme)
+  4. `store/uptodown/screenshots/04-trends-monsoon.jpg` — Cycle Trends & history chart (Monsoon teal theme)
+  5. `store/uptodown/screenshots/05-profile-spring.jpg` — Profile tab with BMI & body metrics
 
 ---
 
